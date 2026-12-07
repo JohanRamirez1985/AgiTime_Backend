@@ -430,6 +430,11 @@ namespace Informes.API.Controllers
                 bono = informeService.GetDecimal(parametros.FirstOrDefault(p => p.tipo == "Valor_Bono"));
                 descuentoBono = informeService.GetDecimal(parametros.FirstOrDefault(p => p.tipo == "Descuento_Bono"));
 
+                // Vista previa del día a día: se calcula cada cita igual que liquidacionSemanal
+                // y se resume igual que informacionLiquidacion, pero sin guardar nada.
+                var sedesPorId = ContextBD.Sedes.ToDictionary(s => s.id);
+                var filasSede = new List<(string sede, int recurso, int numero, decimal valorBarberia, bool bono)>();
+
                 foreach (Usuario u in usuarios)
                 {
                     var info = (from c in ContextBD.Citas
@@ -438,52 +443,89 @@ namespace Informes.API.Controllers
                                 where c.fechaInicio >= fechaInicio && c.fechaInicio <= fechaFin
                                 && c.recurso == u.id
                                 && c.estado == Estados.Asistio
-                                select new
+                                select new InfoCitaDTO
                                 {
                                     idCita = c.id,
                                     fechaIni = c.fechaInicio,
                                     servicio = s.nombre,
-                                    pagoCita = c.pago,
-                                    pagoServicio = s.esPago,
-                                    valor = s.nombre == "Otro" ? c.valor : s.valor - (c.bono.GetValueOrDefault() ? bono : 0),
-                                    bono = c.bono
+                                    pagoCita = c.pago ?? false,
+                                    pagoServicio = s.esPago ?? false,
+                                    valor = s.nombre == "Otro" || c.bono == true || c.fidelidad == true || c.descuento == true || c.comboPromo == true ? (c.valor ?? 0) : (s.valor ?? 0) - (c.bono.GetValueOrDefault() ? bono : 0),
+                                    bono = c.bono ?? false,
+                                    sedeCita = c.sede
                                 })
                                .ToList();
 
-                    var pagas = info.Where(i => i.pagoCita == true && i.pagoServicio == true).ToList();
-                    var obsequios = info.Where(i => i.pagoCita == true && i.pagoServicio == false).ToList();
-                    var noPagas = info.Where(i => i.pagoCita == false).ToList();
-                    var bonos = info.Where(i => i.bono == true).ToList();
+                    // Valor del barbero (porcentaje o incumplimiento) para los cortes en su propia sede
+                    valorDescuentoPorCorte = informeService.GetValorDescuento(info, parametros, listaBarberos, u);
 
-                    total = pagas.Count;
-
-                    foreach (var item in pagas)
+                    // Mismo cálculo por cita que liquidacionSemanal
+                    var filas = info.Select(item =>
                     {
-                        if (item.servicio.Equals("Corte VIP"))
+                        bool otraSede = empresa.id == 2
+                            && item.sedeCita.HasValue
+                            && item.sedeCita.Value != u.sede
+                            && sedesPorId.ContainsKey(item.sedeCita.Value);
+                        var sedeCorte = otraSede ? sedesPorId[item.sedeCita.Value] : null;
+
+                        decimal valorDescuentoCita = sedeCorte?.valorCorte ?? valorDescuentoPorCorte;
+                        string tipo;
+                        decimal valorBarberia;
+                        decimal valorBarbero;
+
+                        if (item.pagoCita && item.pagoServicio)
                         {
-                            total++;
+                            tipo = "Normal";
+                            valorBarberia = valorDescuentoCita - (item.bono ? descuentoBono : 0);
+                            valorBarbero = item.valor - valorBarberia;
                         }
+                        else
+                        {
+                            valorBarberia = 0;
+                            valorBarbero = item.valor;
+                            tipo = item.pagoCita ? "Obsequio" : "Descanso";
+                        }
+
+                        return new
+                        {
+                            tipo,
+                            item.servicio,
+                            valorServicio = item.valor,
+                            valorBarberia,
+                            valorBarbero,
+                            item.bono,
+                            numero = item.servicio.Equals("Corte VIP") ? 2 : 1,
+                            sede = sedeCorte?.Nombre ?? u.sedeNavigation.Nombre
+                        };
+                    }).ToList();
+
+                    var pagas = filas.Where(i => i.tipo == "Normal").ToList();
+                    var obsequios = filas.Where(i => i.tipo == "Obsequio").ToList();
+                    var noPagas = filas.Where(i => i.tipo == "Descanso").ToList();
+                    var bonos = filas.Where(i => i.bono).ToList();
+
+                    total = pagas.Sum(i => i.numero);
+
+                    decimal totalPlata = pagas.Sum(s => s.valorServicio);
+                    decimal totalDescuento = pagas.Sum(s => s.valorBarberia);
+                    decimal totalEmpleado = pagas.Sum(s => s.valorBarbero);
+
+                    foreach (var p in pagas)
+                        filasSede.Add((p.sede, u.id, p.numero, p.valorBarberia, p.bono));
+
+                    if (emp == 2)
+                    {
+                        var ingresoMes = ContextBD.IngresoMesPruebas
+                            .Where(i => i.recurso == u.id
+                                     && i.fecha >= fechaInicio
+                                     && i.fecha <= fechaFin)
+                            .ToList();
+
+                        total += ingresoMes.Sum(i => i.numero);
+                        totalPlata += ingresoMes.Sum(i => i.valorServicio ?? 0);
+                        totalDescuento += ingresoMes.Sum(i => i.valorBarberia ?? 0);
+                        totalEmpleado += ingresoMes.Sum(i => i.valorBarbero ?? 0);
                     }
-
-                    //porcentaje = total <= int.Parse(can1.valor)
-                    //            ? u.porcentaje
-                    //            : (total > int.Parse(can1.valor) && total <= int.Parse(can2.valor))
-                    //                ? decimal.Parse(par1.valor)
-                    //                : (total > int.Parse(can2.valor))
-                    //                    ? decimal.Parse(par2.valor)
-                    //                    : 0;
-                    //porcentajeBarber = 100 - porcentaje;
-
-                    bool validaBarberos = listaBarberos.Any() && listaBarberos.Contains(u.id);
-
-                    if (validaBarberos)
-                        valorDescuentoPorCorte = u.incumplimiento ?? 0m;
-                    else
-                        valorDescuentoPorCorte = u.porcentaje ?? 0m;
-
-                    decimal? totalPlata = pagas.Sum(s => s.valor);
-                    decimal totalDescuento = total * valorDescuentoPorCorte - (bonos.Count * descuentoBono);
-                    decimal? totalEmpleado = totalPlata - totalDescuento;
 
                     var comisionVentas = (
                             from v in ContextBD.Venta
@@ -498,25 +540,68 @@ namespace Informes.API.Controllers
                     {
                         nombre = u.nombre,
                         totalServicios = total,
-                        //porcentaje = porcentaje,
                         totalPlata = totalPlata,
-                        //totalEmpleado = pagas.Sum(s => s.valor) * porcentaje / 100,
-                        //totalBarber = pagas.Sum(s => s.valor) * porcentajeBarber / 100,
                         totalEmpleado = totalEmpleado,
                         totalBarber = totalDescuento,
-                        obsequios = obsequios.Select(s => new { s.servicio, s.valor }).ToList(),
+                        obsequios = obsequios.Select(s => new { s.servicio, valor = s.valorBarbero }).ToList(),
                         totalObsequios = obsequios.Count,
-                        totalPlataObsequios = obsequios.Sum(s => s.valor),
-                        descanso = noPagas.Select(s => new { s.servicio, s.valor }).ToList(),
+                        totalPlataObsequios = obsequios.Sum(s => s.valorBarbero),
+                        descanso = noPagas.Select(s => new { s.servicio, valor = s.valorBarbero }).ToList(),
                         totaldescanso = noPagas.Count,
-                        totalPlataDescanso = noPagas.Sum(s => s.valor),
-                        totalIngresoBarber = totalEmpleado + obsequios.Sum(s => s.valor) + noPagas.Sum(s => s.valor) + comisionVentas,
+                        totalPlataDescanso = noPagas.Sum(s => s.valorBarbero),
+                        totalIngresoBarber = totalEmpleado + obsequios.Sum(s => s.valorBarbero) + noPagas.Sum(s => s.valorBarbero) + comisionVentas,
                         sede = u.sedeNavigation.Nombre,
                         totalBonos = bonos.Count,
                         comisionVentas = comisionVentas
                     };
 
                     resumenUsuarios.Add(resultado);
+                }
+
+                // Totales por sede igual que informacionLiquidacion (empresa 2 sin los recursos 3 y 4)
+                var totalesPorSede = filasSede
+                    .Where(f => !(emp == 2 && (f.recurso == 3 || f.recurso == 4)))
+                    .GroupBy(f => f.sede)
+                    .Select(g => new TotalSedeDTO
+                    {
+                        Sede = g.Key,
+                        TotalSer = g.Sum(x => x.numero),
+                        TotalBar = g.Sum(x => x.valorBarberia),
+                        TotalBon = g.Count(x => x.bono)
+                    })
+                    .ToList();
+
+                var idsUsuarios = usuarios.Select(u => u.id).ToList();
+
+                var totalesPorSedeIngresoMes = ContextBD.IngresoMesPruebas
+                                    .Where(i => i.fecha >= fechaInicio
+                                             && i.fecha <= fechaFin
+                                             && idsUsuarios.Contains(i.recurso)
+                                             && !(emp == 2 && (i.recurso == 3 || i.recurso == 4)))
+                                    .GroupBy(i => i.sede)
+                                    .Select(g => new TotalSedeDTO
+                                    {
+                                        Sede = g.Key,
+                                        TotalSer = g.Sum(x => x.numero),
+                                        TotalBar = g.Sum(x => x.valorBarberia ?? 0),
+                                        TotalBon = 0
+                                    })
+                                    .ToList();
+
+                foreach (var ingreso in totalesPorSedeIngresoMes)
+                {
+                    var sedeExistente = totalesPorSede.FirstOrDefault(x => x.Sede == ingreso.Sede);
+
+                    if (sedeExistente != null)
+                    {
+                        sedeExistente.TotalSer += ingreso.TotalSer;
+                        sedeExistente.TotalBar += ingreso.TotalBar;
+                        sedeExistente.TotalBon += ingreso.TotalBon;
+                    }
+                    else
+                    {
+                        totalesPorSede.Add(ingreso);
+                    }
                 }
 
                 if (usuario != null && !personal)
@@ -526,7 +611,7 @@ namespace Informes.API.Controllers
                 }
                 else
                 {
-                    var pdfBytes = await informeService.GenerarInformeSemanal(resumenUsuarios, fechaInicio.ToString("dd/MM/yyyy"), fechaFin.ToString("dd/MM/yyyy"), nombreEmpresa, emp, logo);
+                    var pdfBytes = await informeService.GenerarInformeSemanal(resumenUsuarios, fechaInicio.ToString("dd/MM/yyyy"), fechaFin.ToString("dd/MM/yyyy"), nombreEmpresa, emp, logo, totalesPorSede);
                     return File(pdfBytes, "application/pdf", $"Resumen_{DateTime.Now:yyyyMMdd}.pdf");
                 }
             }
