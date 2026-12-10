@@ -113,7 +113,7 @@ namespace Informes.API.Servicios
                     3 +
                     r.servicios.Count +
                     (r.obsequios?.Count ?? 0) +
-                    (r.descanso?.Count ?? 0) +
+                    //(r.descanso?.Count ?? 0) + // Descanso deshabilitado por el momento
                     2;
 
                 double altoBloque = totalLineas * filaAlto;
@@ -175,21 +175,22 @@ namespace Informes.API.Servicios
                     }
                 }
 
-                if (r.descanso is IEnumerable<dynamic> descanso && descanso.Any())
-                {
-                    gfx.DrawString("Descanso", fontBold, XBrushes.Black,
-                        colNombre, y);
-                    y += filaAlto;
+                // Descanso deshabilitado por el momento
+                //if (r.descanso is IEnumerable<dynamic> descanso && descanso.Any())
+                //{
+                //    gfx.DrawString("Descanso", fontBold, XBrushes.Black,
+                //        colNombre, y);
+                //    y += filaAlto;
 
-                    foreach (var d in descanso)
-                    {
-                        gfx.DrawString($"• {d.servicio}", font, XBrushes.Black,
-                            colDetalle, y);
-                        gfx.DrawString(Moneda((decimal)d.valor), font,
-                            XBrushes.Black, colValor, y);
-                        y += filaAlto;
-                    }
-                }
+                //    foreach (var d in descanso)
+                //    {
+                //        gfx.DrawString($"• {d.servicio}", font, XBrushes.Black,
+                //            colDetalle, y);
+                //        gfx.DrawString(Moneda((decimal)d.valor), font,
+                //            XBrushes.Black, colValor, y);
+                //        y += filaAlto;
+                //    }
+                //}
                 decimal totalVentas = 0;
                 //if (r.comisionVentas > 0)
                 if (r.comisionVentas is IEnumerable<dynamic> venta && venta.Any())
@@ -359,7 +360,7 @@ namespace Informes.API.Servicios
             //return stream.ToArray();
         }
 
-        public async Task<byte[]> GenerarInformeSemanal(List<dynamic> resumenUsuarios, string fechaIni, string fechaFin, string nombreEmpresa, int cliente, string? rutaLogo = null, List<TotalSedeDTO>? totalesSede = null)
+        public async Task<byte[]> GenerarInformeSemanal(List<dynamic> resumenUsuarios, string fechaIni, string fechaFin, string nombreEmpresa, int cliente, string? rutaLogo = null, List<TotalSedeDTO>? totalesSede = null, List<DesgloseBarberoDTO>? desgloses = null)
         {
             try
             {
@@ -390,7 +391,7 @@ namespace Informes.API.Servicios
                 bool mostrarBarberia = true;
                 bool mostrarEmpleado = true;
                 bool mostrarObsequio = true;
-                bool mostrarDescanso = true;
+                bool mostrarDescanso = false; // Descanso deshabilitado por el momento (antes true)
                 bool mostrarTotalSedes = true;
                 bool mostrarTotalBonos = true;
                 bool mostrarComision = true;
@@ -705,6 +706,58 @@ namespace Informes.API.Servicios
                 }
 
                 // =========================
+                // DESGLOSE POR BARBERO (solo empresa 2)
+                // Cada corte normal en una sola línea: sede + tipo de descuento.
+                // Valor = lo que se lleva el barbero (columna Empleado).
+                // =========================
+                if (cliente == 2 && desgloses != null && desgloses.Any())
+                {
+                    double colConcepto = tableLeft + 15;
+                    double colCantidad = tableLeft + 300;
+                    double colValor = tableLeft + 390;
+
+                    // Salto de página sin repetir el encabezado de la tabla principal
+                    void SaltoDesglose(double espacio)
+                    {
+                        if (y + espacio > pagina.Height - 40)
+                        {
+                            pagina = doc.AddPage();
+                            gfx = XGraphics.FromPdfPage(pagina);
+                            DibujarEncabezado();
+                        }
+                    }
+
+                    y += 25;
+                    SaltoDesglose(filaAlto * 2);
+                    gfx.DrawString("Desglose por colaborador", fontBold, XBrushes.DarkBlue, tableLeft, y);
+                    y += filaAlto;
+
+                    foreach (var d in desgloses)
+                    {
+                        // Mantener junto el bloque de cada barbero (nombre + líneas + total)
+                        SaltoDesglose(filaAlto * (d.Lineas.Count + 3));
+
+                        y += 5;
+                        gfx.DrawString(d.Nombre, fontBold, XBrushes.Black, tableLeft, y);
+                        y += filaAlto;
+
+                        foreach (var l in d.Lineas)
+                        {
+                            gfx.DrawString(l.Concepto, font, XBrushes.Black, colConcepto, y);
+                            gfx.DrawString($"{l.Cantidad} {(l.Cantidad == 1 ? "corte" : "cortes")}", font, XBrushes.Black, colCantidad, y);
+                            gfx.DrawString(Moneda(l.Valor), font, XBrushes.Black, colValor, y);
+                            y += filaAlto;
+                        }
+
+                        gfx.DrawLine(lineLight, colConcepto, y - 4, tableRight, y - 4);
+                        gfx.DrawString("Total", fontBold, XBrushes.Black, colConcepto, y);
+                        gfx.DrawString($"{d.TotalCortes} {(d.TotalCortes == 1 ? "corte" : "cortes")}", fontBold, XBrushes.Black, colCantidad, y);
+                        gfx.DrawString(Moneda(d.TotalValor), fontBold, XBrushes.Black, colValor, y);
+                        y += filaAlto;
+                    }
+                }
+
+                // =========================
                 // GUARDAR
                 // =========================
                 doc.Save(stream, false);
@@ -856,7 +909,7 @@ namespace Informes.API.Servicios
             // =========================
             bool mostrarEmpleado = true;
             bool mostrarObsequio = true;
-            bool mostrarDescanso = true;
+            bool mostrarDescanso = false; // Descanso deshabilitado por el momento (antes true)
             bool mostrarTotalBonos = true;
             bool mostrarComision = true;
 
@@ -1768,6 +1821,47 @@ namespace Informes.API.Servicios
                 return resultado;
 
             return 0m;
+        }
+
+        /// <summary>
+        /// Empresa 2: porcentaje de descuento que se le aplicó al cliente en la cita
+        /// y que también se aplica a la cuota del barbero.
+        /// - Fidelidad: el porcentaje guardado en tipoDescuento (ej. "10%").
+        /// - Cumpleaños: parámetro PorcentajeDescuentoCumpleanos.
+        /// - Día de promoción: parámetro PorcentajeDiaSemana.
+        /// Bono y combo no rebajan la cuota.
+        /// </summary>
+        public decimal GetPorcentajeDescuentoCuota(InfoCitaDTO item, decimal porcentajeCumple, decimal porcentajeDiaSemana)
+        {
+            var tipo = item.tipoDescuento?.Trim() ?? string.Empty;
+
+            if (item.fidelidad)
+            {
+                var texto = tipo.Replace("%", "").Replace(",", ".").Trim();
+                return decimal.TryParse(texto, NumberStyles.Number, CultureInfo.InvariantCulture, out var porcentaje) ? porcentaje : 0m;
+            }
+
+            if (item.descuento)
+            {
+                if (tipo.Equals("Cumpleanos", StringComparison.OrdinalIgnoreCase))
+                    return porcentajeCumple;
+
+                if (tipo.Contains("promoción", StringComparison.OrdinalIgnoreCase) || tipo.Contains("promocion", StringComparison.OrdinalIgnoreCase))
+                    return porcentajeDiaSemana;
+            }
+
+            return 0m;
+        }
+
+        /// <summary>
+        /// Rebaja la cuota del barbero con el porcentaje de descuento de la cita (se trunca al peso).
+        /// </summary>
+        public decimal AplicarPorcentajeCuota(decimal cuota, decimal porcentaje)
+        {
+            if (porcentaje <= 0)
+                return cuota;
+
+            return Math.Floor(cuota * (1 - porcentaje / 100m));
         }
 
         public int GetInt(Parametro? parametro)

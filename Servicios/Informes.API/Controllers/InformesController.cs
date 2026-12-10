@@ -434,6 +434,11 @@ namespace Informes.API.Controllers
                 // y se resume igual que informacionLiquidacion, pero sin guardar nada.
                 var sedesPorId = ContextBD.Sedes.ToDictionary(s => s.id);
                 var filasSede = new List<(string sede, int recurso, int numero, decimal valorBarberia, bool bono)>();
+                var desgloses = new List<DesgloseBarberoDTO>();
+
+                // Empresa 2: porcentajes de cumpleaños y día de promoción (los mismos que se aplican al cliente en registrarCita)
+                decimal porcentajeCumple = informeService.GetDecimal(ContextBD.Parametros.FirstOrDefault(p => p.tipo == "PorcentajeDescuentoCumpleanos"));
+                decimal porcentajeDiaSemana = informeService.GetDecimal(ContextBD.Parametros.FirstOrDefault(p => p.tipo == "PorcentajeDiaSemana"));
 
                 foreach (Usuario u in usuarios)
                 {
@@ -452,7 +457,10 @@ namespace Informes.API.Controllers
                                     pagoServicio = s.esPago ?? false,
                                     valor = s.nombre == "Otro" || c.bono == true || c.fidelidad == true || c.descuento == true || c.comboPromo == true ? (c.valor ?? 0) : (s.valor ?? 0) - (c.bono.GetValueOrDefault() ? bono : 0),
                                     bono = c.bono ?? false,
-                                    sedeCita = c.sede
+                                    sedeCita = c.sede,
+                                    fidelidad = c.fidelidad ?? false,
+                                    descuento = c.descuento ?? false,
+                                    tipoDescuento = c.tipoDescuento
                                 })
                                .ToList();
 
@@ -469,6 +477,14 @@ namespace Informes.API.Controllers
                         var sedeCorte = otraSede ? sedesPorId[item.sedeCita.Value] : null;
 
                         decimal valorDescuentoCita = sedeCorte?.valorCorte ?? valorDescuentoPorCorte;
+
+                        // Empresa 2: el porcentaje de descuento del cliente también rebaja la cuota del barbero
+                        if (empresa.id == 2)
+                        {
+                            decimal porcentajeCuota = informeService.GetPorcentajeDescuentoCuota(item, porcentajeCumple, porcentajeDiaSemana);
+                            valorDescuentoCita = informeService.AplicarPorcentajeCuota(valorDescuentoCita, porcentajeCuota);
+                        }
+
                         string tipo;
                         decimal valorBarberia;
                         decimal valorBarbero;
@@ -495,7 +511,10 @@ namespace Informes.API.Controllers
                             valorBarbero,
                             item.bono,
                             numero = item.servicio.Equals("Corte VIP") ? 2 : 1,
-                            sede = sedeCorte?.Nombre ?? u.sedeNavigation.Nombre
+                            sede = sedeCorte?.Nombre ?? u.sedeNavigation.Nombre,
+                            item.fidelidad,
+                            item.descuento,
+                            item.tipoDescuento
                         };
                     }).ToList();
 
@@ -525,6 +544,21 @@ namespace Informes.API.Controllers
                         totalPlata += ingresoMes.Sum(i => i.valorServicio ?? 0);
                         totalDescuento += ingresoMes.Sum(i => i.valorBarberia ?? 0);
                         totalEmpleado += ingresoMes.Sum(i => i.valorBarbero ?? 0);
+
+                        // Desglose de cortes por sede y tipo de descuento (valor = lo que se lleva el barbero)
+                        var cortes = pagas
+                            .Select(p =>
+                            {
+                                var (concepto, orden) = DesgloseBarberoDTO.Clasificar(p.sede, u.sedeNavigation.Nombre, p.fidelidad, p.descuento, p.tipoDescuento);
+                                return (concepto, orden, p.numero, p.valorBarbero);
+                            })
+                            .ToList();
+
+                        if (ingresoMes.Any())
+                            cortes.Add(("Otros ingresos", 3, ingresoMes.Sum(i => i.numero), ingresoMes.Sum(i => i.valorBarbero ?? 0)));
+
+                        if (cortes.Any())
+                            desgloses.Add(DesgloseBarberoDTO.Armar(u.nombre, cortes));
                     }
 
                     var comisionVentas = (
@@ -611,7 +645,7 @@ namespace Informes.API.Controllers
                 }
                 else
                 {
-                    var pdfBytes = await informeService.GenerarInformeSemanal(resumenUsuarios, fechaInicio.ToString("dd/MM/yyyy"), fechaFin.ToString("dd/MM/yyyy"), nombreEmpresa, emp, logo, totalesPorSede);
+                    var pdfBytes = await informeService.GenerarInformeSemanal(resumenUsuarios, fechaInicio.ToString("dd/MM/yyyy"), fechaFin.ToString("dd/MM/yyyy"), nombreEmpresa, emp, logo, totalesPorSede, desgloses);
                     return File(pdfBytes, "application/pdf", $"Resumen_{DateTime.Now:yyyyMMdd}.pdf");
                 }
             }
@@ -696,6 +730,10 @@ namespace Informes.API.Controllers
                 descuentoBono = informeService.GetDecimal(parametros.FirstOrDefault(p => p.tipo == "Descuento_Bono"));
                 var sedesPorId = ContextBD.Sedes.ToDictionary(s => s.id);
 
+                // Empresa 2: porcentajes de cumpleaños y día de promoción (los mismos que se aplican al cliente en registrarCita)
+                decimal porcentajeCumple = informeService.GetDecimal(ContextBD.Parametros.FirstOrDefault(p => p.tipo == "PorcentajeDescuentoCumpleanos"));
+                decimal porcentajeDiaSemana = informeService.GetDecimal(ContextBD.Parametros.FirstOrDefault(p => p.tipo == "PorcentajeDiaSemana"));
+
                 foreach (Usuario u in usuarios)
                 {
                     var info = (from c in ContextBD.Citas
@@ -714,7 +752,10 @@ namespace Informes.API.Controllers
                                     pagoServicio = s.esPago ?? false,
                                     valor = s.nombre == "Otro" || c.bono == true || c.fidelidad == true || c.descuento == true || c.comboPromo == true ? (c.valor ?? 0) : (s.valor ?? 0) - (c.bono.GetValueOrDefault() ? bono : 0),
                                     bono = c.bono ?? false,
-                                    sedeCita = c.sede
+                                    sedeCita = c.sede,
+                                    fidelidad = c.fidelidad ?? false,
+                                    descuento = c.descuento ?? false,
+                                    tipoDescuento = c.tipoDescuento
                                 })
                                .ToList();
 
@@ -752,6 +793,14 @@ namespace Informes.API.Controllers
 
                         decimal valorDescuentoCita = sedeCorte?.valorCorte ?? valorDescuentoPorCorte ?? 0;
                         string nombreSedeCita = sedeCorte?.Nombre ?? u.sedeNavigation.Nombre;
+
+                        // Empresa 2: si al cliente se le aplicó descuento (fidelidad, cumpleaños o día de promoción),
+                        // el mismo porcentaje rebaja la cuota del barbero. El bono no cambia.
+                        if (empresa.id == 2)
+                        {
+                            decimal porcentajeCuota = informeService.GetPorcentajeDescuentoCuota(item, porcentajeCumple, porcentajeDiaSemana);
+                            valorDescuentoCita = informeService.AplicarPorcentajeCuota(valorDescuentoCita, porcentajeCuota);
+                        }
 
                         if (item.pagoCita == true && item.pagoServicio == true)
                         {
@@ -933,6 +982,8 @@ namespace Informes.API.Controllers
                     }
                 }
 
+                var desgloses = new List<DesgloseBarberoDTO>();
+
                 foreach (Usuario u in usuarios)
                 {
                     var info = (from c in ContextBD.Citas
@@ -947,7 +998,10 @@ namespace Informes.API.Controllers
                                     valorBarbero = l.valorBarbero,
                                     bono = l.bono,
                                     numero = l.numero,
-                                    sede = l.sede
+                                    sede = l.sede,
+                                    fidelidad = c.fidelidad ?? false,
+                                    descuento = c.descuento ?? false,
+                                    tipoDescuento = c.tipoDescuento
                                 }).ToList();
 
                     var pagas = info.Where(i => i.tipo == "Normal").ToList();
@@ -973,6 +1027,21 @@ namespace Informes.API.Controllers
                         totalPlataIngresoMes = ingresoMes.Sum(i => i.valorServicio ?? 0);
                         totalBarberiaIngresoMes = ingresoMes.Sum(i => i.valorBarberia ?? 0);
                         totalBarberoIngresoMes = ingresoMes.Sum(i => i.valorBarbero ?? 0);
+
+                        // Desglose de cortes por sede y tipo de descuento (valor = lo que se lleva el barbero)
+                        var cortes = pagas
+                            .Select(p =>
+                            {
+                                var (concepto, orden) = DesgloseBarberoDTO.Clasificar(p.sede, u.sedeNavigation.Nombre, p.fidelidad, p.descuento, p.tipoDescuento);
+                                return (concepto, orden, cantidad: p.numero ?? 0, valor: p.valorBarbero ?? 0);
+                            })
+                            .ToList();
+
+                        if (ingresoMes.Any())
+                            cortes.Add(("Otros ingresos", 3, totalServiciosIngresoMes, totalBarberoIngresoMes));
+
+                        if (cortes.Any())
+                            desgloses.Add(DesgloseBarberoDTO.Armar(u.nombre, cortes));
                     }
 
                     total += totalServiciosIngresoMes;
@@ -1016,7 +1085,7 @@ namespace Informes.API.Controllers
                 }
                 else
                 {
-                    var pdfBytes = await informeService.GenerarInformeSemanal(resumenUsuarios, fechaInicio.ToString("dd/MM/yyyy"), fechaFin.ToString("dd/MM/yyyy"), nombreEmpresa, emp, logo, totalesPorSede);
+                    var pdfBytes = await informeService.GenerarInformeSemanal(resumenUsuarios, fechaInicio.ToString("dd/MM/yyyy"), fechaFin.ToString("dd/MM/yyyy"), nombreEmpresa, emp, logo, totalesPorSede, desgloses);
                     return File(pdfBytes, "application/pdf", $"Resumen_{DateTime.Now:yyyyMMdd}.pdf");
                 }
             }

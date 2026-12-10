@@ -16,5 +16,8 @@ namespace Compartido.DTOs
         public decimal valor { get; set; }
         public bool bono { get; set; }
         public int? sedeCita { get; set; }
+        public bool fidelidad { get; set; }
+        public bool descuento { get; set; }
+        public string tipoDescuento { get; set; }
     }
 }
