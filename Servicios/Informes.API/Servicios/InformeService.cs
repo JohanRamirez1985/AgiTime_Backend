@@ -885,7 +885,7 @@ namespace Informes.API.Servicios
             //return stream.ToArray();
         }
 
-        public async Task<byte[]> GenerarInformeSemanalBarber(List<dynamic> resumenUsuarios, string fechaIni, string fechaFin, string nombreEmpresa, int cliente, string? rutaLogo = null)
+        public async Task<byte[]> GenerarInformeSemanalBarber(List<dynamic> resumenUsuarios, string fechaIni, string fechaFin, string nombreEmpresa, int cliente, string? rutaLogo = null, List<DesgloseBarberoDTO>? desgloses = null)
         {
             using var stream = new MemoryStream();
             var doc = new PdfDocument();
@@ -1102,6 +1102,57 @@ namespace Informes.API.Servicios
             {
                 y += 10;
                 gfx.DrawString($"(*) Cantidad de servicios que fueron cubiertos mediante bono.", fontSmall, XBrushes.Black, posiciones["Colaborador"], y);
+            }
+
+            // =========================
+            // DESGLOSE POR BARBERO (solo empresa 2)
+            // Igual que en GenerarInformeSemanal.
+            // =========================
+            if (cliente == 2 && desgloses != null && desgloses.Any())
+            {
+                double colConcepto = tableLeft + 15;
+                double colCantidad = tableLeft + 300;
+                double colValor = tableLeft + 390;
+
+                // Salto de página sin repetir el encabezado de la tabla principal
+                void SaltoDesglose(double espacio)
+                {
+                    if (y + espacio > pagina.Height - 40)
+                    {
+                        pagina = doc.AddPage();
+                        gfx = XGraphics.FromPdfPage(pagina);
+                        DibujarEncabezado();
+                    }
+                }
+
+                y += 25;
+                SaltoDesglose(filaAlto * 2);
+                gfx.DrawString("Desglose por colaborador", fontBold, XBrushes.DarkBlue, tableLeft, y);
+                y += filaAlto;
+
+                foreach (var d in desgloses)
+                {
+                    SaltoDesglose(filaAlto * (d.Lineas.Count + 3));
+
+                    y += 5;
+                    gfx.DrawString(d.Nombre, fontBold, XBrushes.Black, tableLeft, y);
+                    y += filaAlto;
+
+                    foreach (var l in d.Lineas)
+                    {
+                        gfx.DrawString(l.Concepto, font, XBrushes.Black, colConcepto, y);
+                        gfx.DrawString($"{l.Cantidad} {(l.Cantidad == 1 ? "corte" : "cortes")}", font, XBrushes.Black, colCantidad, y);
+                        gfx.DrawString(Moneda(l.Valor), font, XBrushes.Black, colValor, y);
+                        y += filaAlto;
+                    }
+
+                    y += 4;
+                    gfx.DrawLine(lineLight, colConcepto, y - 13, colValor + 75, y - 13);
+                    gfx.DrawString("Total", fontBold, XBrushes.Black, colConcepto, y);
+                    gfx.DrawString($"{d.TotalCortes} {(d.TotalCortes == 1 ? "corte" : "cortes")}", fontBold, XBrushes.Black, colCantidad, y);
+                    gfx.DrawString(Moneda(d.TotalValor), fontBold, XBrushes.Black, colValor, y);
+                    y += filaAlto;
+                }
             }
 
             // =========================

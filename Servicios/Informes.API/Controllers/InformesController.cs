@@ -640,7 +640,7 @@ namespace Informes.API.Controllers
 
                 if (usuario != null && !personal)
                 {
-                    var pdfBytes = await informeService.GenerarInformeSemanalBarber(resumenUsuarios, fechaInicio.ToString("dd/MM/yyyy"), fechaFin.ToString("dd/MM/yyyy"), nombreEmpresa, emp, logo);
+                    var pdfBytes = await informeService.GenerarInformeSemanalBarber(resumenUsuarios, fechaInicio.ToString("dd/MM/yyyy"), fechaFin.ToString("dd/MM/yyyy"), nombreEmpresa, emp, logo, desgloses);
                     return File(pdfBytes, "application/pdf", $"Resumen_Barbero_{DateTime.Now:yyyyMMdd}.pdf");
                 }
                 else
@@ -1080,7 +1080,7 @@ namespace Informes.API.Controllers
 
                 if (usuario != null && !personal)
                 {
-                    var pdfBytes = await informeService.GenerarInformeSemanalBarber(resumenUsuarios, fechaInicio.ToString("dd/MM/yyyy"), fechaFin.ToString("dd/MM/yyyy"), nombreEmpresa, emp, logo);
+                    var pdfBytes = await informeService.GenerarInformeSemanalBarber(resumenUsuarios, fechaInicio.ToString("dd/MM/yyyy"), fechaFin.ToString("dd/MM/yyyy"), nombreEmpresa, emp, logo, desgloses);
                     return File(pdfBytes, "application/pdf", $"Resumen_Barbero_{DateTime.Now:yyyyMMdd}.pdf");
                 }
                 else
