@@ -557,7 +557,7 @@ namespace Informes.API.Controllers
                         if (ingresoMes.Any())
                             cortes.Add(("Otros ingresos", 3, ingresoMes.Sum(i => i.numero), ingresoMes.Sum(i => i.valorBarbero ?? 0)));
 
-                        if (cortes.Any())
+                        if (cortes.Any() && u.id != 3 && u.id != 4) // Empresa 2: los usuarios 3 y 4 no van en el desglose
                             desgloses.Add(DesgloseBarberoDTO.Armar(u.nombre, cortes));
                     }
 
@@ -1040,7 +1040,7 @@ namespace Informes.API.Controllers
                         if (ingresoMes.Any())
                             cortes.Add(("Otros ingresos", 3, totalServiciosIngresoMes, totalBarberoIngresoMes));
 
-                        if (cortes.Any())
+                        if (cortes.Any() && u.id != 3 && u.id != 4) // Empresa 2: los usuarios 3 y 4 no van en el desglose
                             desgloses.Add(DesgloseBarberoDTO.Armar(u.nombre, cortes));
                     }
 
