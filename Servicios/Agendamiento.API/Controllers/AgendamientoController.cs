@@ -351,44 +351,45 @@ namespace Agendamiento.API.Controllers
                         // 4. VALIDAR BLOQUEO DE DÍA COMPLETO
                         // =====================================================
 
-                        bool diaCompletoBloqueado = false;
-
-                        int diaSemana = (int)dto.FechaIni.DayOfWeek;
-
-                        if (diaSemana == 0)
-                            diaSemana = 7;
-
-                        var bloqueos = ContextBD.BloqueosHorarios
-                            .AsEnumerable()
-                            .Where(b =>
-                                b.usuario == dto.recurso &&
-                                b.tipoBloqueo == 3 &&
-                                b.estado == Estados.Activo &&
-                                b.diasSemana != null &&
-                                diaSemana == 7 &&
-                                b.diasSemana
-                                    .Split(',')
-                                    .Select(x => x.Trim())
-                                    .Contains("7"))
-                            .ToList();
-
-                        foreach (var bloqueo in bloqueos)
-                        {
-                            var inicioBloqueo = bloqueo.horaInicio;
-                            var finBloqueo = bloqueo.horaFin;
-
-                            if (inicioBloqueo == TimeSpan.Zero &&
-                                finBloqueo >= TimeSpan.FromHours(23.5))
-                            {
-                                diaCompletoBloqueado = true;
-                                break;
-                            }
-                        }
-
-                        if (diaCompletoBloqueado)
-                        {
-                            pago = false;
-                        }
+                        // DESCANSO DOMINGO DESHABILITADO POR EL MOMENTO: la cita ya no queda con pago = false si el domingo está bloqueado el día completo
+//                        bool diaCompletoBloqueado = false;
+//
+//                        int diaSemana = (int)dto.FechaIni.DayOfWeek;
+//
+//                        if (diaSemana == 0)
+//                            diaSemana = 7;
+//
+//                        var bloqueos = ContextBD.BloqueosHorarios
+//                            .AsEnumerable()
+//                            .Where(b =>
+//                                b.usuario == dto.recurso &&
+//                                b.tipoBloqueo == 3 &&
+//                                b.estado == Estados.Activo &&
+//                                b.diasSemana != null &&
+//                                diaSemana == 7 &&
+//                                b.diasSemana
+//                                    .Split(',')
+//                                    .Select(x => x.Trim())
+//                                    .Contains("7"))
+//                            .ToList();
+//
+//                        foreach (var bloqueo in bloqueos)
+//                        {
+//                            var inicioBloqueo = bloqueo.horaInicio;
+//                            var finBloqueo = bloqueo.horaFin;
+//
+//                            if (inicioBloqueo == TimeSpan.Zero &&
+//                                finBloqueo >= TimeSpan.FromHours(23.5))
+//                            {
+//                                diaCompletoBloqueado = true;
+//                                break;
+//                            }
+//                        }
+//
+//                        if (diaCompletoBloqueado)
+//                        {
+//                            pago = false;
+//                        }
 
                         // =====================================================
                         // 5. CREAR LA CITA
@@ -579,44 +580,45 @@ namespace Agendamiento.API.Controllers
                                 }
                             }
 
-                            bool diaCompletoBloqueado = false;
-                            var diaSemana = (int)dto.FechaIni.DayOfWeek;
-                            if (diaSemana == 0) diaSemana = 7;
-
-                            var fechaSolo = dto.FechaIni.Date;
-
-                            var bloqueos = ContextBD.BloqueosHorarios
-                                            .AsEnumerable()
-                                            .Where(b => b.usuario == dto.recurso &&
-                                                b.tipoBloqueo == 3 &&
-                                                b.estado == Estados.Activo &&
-                                                b.diasSemana != null &&
-                                                (
-                                                    diaSemana == 7 &&
-                                                    b.diasSemana.Split(',')
-                                                                .Select(x => x.Trim())
-                                                                .Contains("7")
-                                                )
-                                            )
-                                            .ToList();
-
-                            foreach (var bloqueo in bloqueos)
-                            {
-                                var inicio = bloqueo.horaInicio;
-                                var fin = bloqueo.horaFin;
-
-                                // Día completo bloqueado
-                                if (inicio == TimeSpan.Zero && fin >= TimeSpan.FromHours(23.5))
-                                {
-                                    diaCompletoBloqueado = true;
-                                    break;
-                                }
-                            }
-
-                            if (diaCompletoBloqueado)
-                            {
-                                pago = false;
-                            }
+                        // DESCANSO DOMINGO DESHABILITADO POR EL MOMENTO: la cita ya no queda con pago = false si el domingo está bloqueado el día completo
+//                            bool diaCompletoBloqueado = false;
+//                            var diaSemana = (int)dto.FechaIni.DayOfWeek;
+//                            if (diaSemana == 0) diaSemana = 7;
+//
+//                            var fechaSolo = dto.FechaIni.Date;
+//
+//                            var bloqueos = ContextBD.BloqueosHorarios
+//                                            .AsEnumerable()
+//                                            .Where(b => b.usuario == dto.recurso &&
+//                                                b.tipoBloqueo == 3 &&
+//                                                b.estado == Estados.Activo &&
+//                                                b.diasSemana != null &&
+//                                                (
+//                                                    diaSemana == 7 &&
+//                                                    b.diasSemana.Split(',')
+//                                                                .Select(x => x.Trim())
+//                                                                .Contains("7")
+//                                                )
+//                                            )
+//                                            .ToList();
+//
+//                            foreach (var bloqueo in bloqueos)
+//                            {
+//                                var inicio = bloqueo.horaInicio;
+//                                var fin = bloqueo.horaFin;
+//
+//                                // Día completo bloqueado
+//                                if (inicio == TimeSpan.Zero && fin >= TimeSpan.FromHours(23.5))
+//                                {
+//                                    diaCompletoBloqueado = true;
+//                                    break;
+//                                }
+//                            }
+//
+//                            if (diaCompletoBloqueado)
+//                            {
+//                                pago = false;
+//                            }
 
                             if (dto.UsuarioCreacion == "Cliente")
                             {
@@ -1157,44 +1159,45 @@ namespace Agendamiento.API.Controllers
                             }
                         }
 
-                        bool diaCompletoBloqueado = false;
-                        var diaSemana = (int)dto.FechaIni.DayOfWeek;
-                        if (diaSemana == 0) diaSemana = 7;
-
-                        var fechaSolo = dto.FechaIni.Date;
-
-                        var bloqueos = ContextBD.BloqueosHorarios
-                                        .AsEnumerable()
-                                        .Where(b => b.usuario == dto.recurso &&
-                                            b.tipoBloqueo == 3 &&
-                                            b.estado == Estados.Activo &&
-                                            b.diasSemana != null &&
-                                            (
-                                                diaSemana == 7 &&
-                                                b.diasSemana.Split(',')
-                                                            .Select(x => x.Trim())
-                                                            .Contains("7")
-                                            )
-                                        )
-                                        .ToList();
-
-                        foreach (var bloqueo in bloqueos)
-                        {
-                            var inicio = bloqueo.horaInicio;
-                            var fin = bloqueo.horaFin;
-
-                            // Día completo bloqueado
-                            if (inicio == TimeSpan.Zero && fin >= TimeSpan.FromHours(23.5))
-                            {
-                                diaCompletoBloqueado = true;
-                                break;
-                            }
-                        }
-
-                        if (diaCompletoBloqueado)
-                        {
-                            pago = false;
-                        }
+                        // DESCANSO DOMINGO DESHABILITADO POR EL MOMENTO: la cita ya no queda con pago = false si el domingo está bloqueado el día completo
+//                        bool diaCompletoBloqueado = false;
+//                        var diaSemana = (int)dto.FechaIni.DayOfWeek;
+//                        if (diaSemana == 0) diaSemana = 7;
+//
+//                        var fechaSolo = dto.FechaIni.Date;
+//
+//                        var bloqueos = ContextBD.BloqueosHorarios
+//                                        .AsEnumerable()
+//                                        .Where(b => b.usuario == dto.recurso &&
+//                                            b.tipoBloqueo == 3 &&
+//                                            b.estado == Estados.Activo &&
+//                                            b.diasSemana != null &&
+//                                            (
+//                                                diaSemana == 7 &&
+//                                                b.diasSemana.Split(',')
+//                                                            .Select(x => x.Trim())
+//                                                            .Contains("7")
+//                                            )
+//                                        )
+//                                        .ToList();
+//
+//                        foreach (var bloqueo in bloqueos)
+//                        {
+//                            var inicio = bloqueo.horaInicio;
+//                            var fin = bloqueo.horaFin;
+//
+//                            // Día completo bloqueado
+//                            if (inicio == TimeSpan.Zero && fin >= TimeSpan.FromHours(23.5))
+//                            {
+//                                diaCompletoBloqueado = true;
+//                                break;
+//                            }
+//                        }
+//
+//                        if (diaCompletoBloqueado)
+//                        {
+//                            pago = false;
+//                        }
 
                         var nuevaOrden = new Ordene
                         {
@@ -1402,44 +1405,45 @@ namespace Agendamiento.API.Controllers
                             }
                         }
 
-                        bool diaCompletoBloqueado = false;
-                        var diaSemana = (int)dto.FechaIni.DayOfWeek;
-                        if (diaSemana == 0) diaSemana = 7;
-
-                        var fechaSolo = dto.FechaIni.Date;
-
-                        var bloqueos = ContextBD.BloqueosHorarios
-                                        .AsEnumerable()
-                                        .Where(b => b.usuario == dto.recurso &&
-                                            b.tipoBloqueo == 3 &&
-                                            b.estado == Estados.Activo &&
-                                            b.diasSemana != null &&
-                                            (
-                                                diaSemana == 7 &&
-                                                b.diasSemana.Split(',')
-                                                            .Select(x => x.Trim())
-                                                            .Contains("7")
-                                            )
-                                        )
-                                        .ToList();
-
-                        foreach (var bloqueo in bloqueos)
-                        {
-                            var inicio = bloqueo.horaInicio;
-                            var fin = bloqueo.horaFin;
-
-                            // Día completo bloqueado
-                            if (inicio == TimeSpan.Zero && fin >= TimeSpan.FromHours(23.5))
-                            {
-                                diaCompletoBloqueado = true;
-                                break;
-                            }
-                        }
-
-                        if (diaCompletoBloqueado)
-                        {
-                            pago = false;
-                        }
+                        // DESCANSO DOMINGO DESHABILITADO POR EL MOMENTO: la cita ya no queda con pago = false si el domingo está bloqueado el día completo
+//                        bool diaCompletoBloqueado = false;
+//                        var diaSemana = (int)dto.FechaIni.DayOfWeek;
+//                        if (diaSemana == 0) diaSemana = 7;
+//
+//                        var fechaSolo = dto.FechaIni.Date;
+//
+//                        var bloqueos = ContextBD.BloqueosHorarios
+//                                        .AsEnumerable()
+//                                        .Where(b => b.usuario == dto.recurso &&
+//                                            b.tipoBloqueo == 3 &&
+//                                            b.estado == Estados.Activo &&
+//                                            b.diasSemana != null &&
+//                                            (
+//                                                diaSemana == 7 &&
+//                                                b.diasSemana.Split(',')
+//                                                            .Select(x => x.Trim())
+//                                                            .Contains("7")
+//                                            )
+//                                        )
+//                                        .ToList();
+//
+//                        foreach (var bloqueo in bloqueos)
+//                        {
+//                            var inicio = bloqueo.horaInicio;
+//                            var fin = bloqueo.horaFin;
+//
+//                            // Día completo bloqueado
+//                            if (inicio == TimeSpan.Zero && fin >= TimeSpan.FromHours(23.5))
+//                            {
+//                                diaCompletoBloqueado = true;
+//                                break;
+//                            }
+//                        }
+//
+//                        if (diaCompletoBloqueado)
+//                        {
+//                            pago = false;
+//                        }
 
                         var nuevo = new Cita
                         {
@@ -3245,6 +3249,8 @@ namespace Agendamiento.API.Controllers
                                             citaId.valor = valorOriginal - descuento;
 
                                             citaId.fidelidad = true;
+                                            // Porcentaje de fidelidad aplicado a esta cita
+                                            citaId.tipoDescuento = $"{porcentajePorCita.ToString("0.##", CultureInfo.InvariantCulture)}%";
                                         }
                                     }
 
@@ -3486,6 +3492,8 @@ namespace Agendamiento.API.Controllers
                                                 {
                                                     citaId.valor = citaId.valor.Value - (citaId.valor.Value * nivel.porcentaje / 100);
                                                     citaId.fidelidad = true;
+                                                    // Porcentaje de fidelidad aplicado a esta cita
+                                                    citaId.tipoDescuento = $"{nivel.porcentaje.ToString("0.##", CultureInfo.InvariantCulture)}%";
                                                 }
                                             }
 
