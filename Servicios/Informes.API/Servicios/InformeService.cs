@@ -749,7 +749,10 @@ namespace Informes.API.Servicios
                             y += filaAlto;
                         }
 
-                        gfx.DrawLine(lineLight, colConcepto, y - 4, tableRight, y - 4);
+                        // Línea separadora entre las filas y el total (el texto se dibuja sobre la línea base y,
+                        // por eso la línea va por encima del alto de la fuente para no tachar el total)
+                        y += 4;
+                        gfx.DrawLine(lineLight, colConcepto, y - 13, colValor + 75, y - 13);
                         gfx.DrawString("Total", fontBold, XBrushes.Black, colConcepto, y);
                         gfx.DrawString($"{d.TotalCortes} {(d.TotalCortes == 1 ? "corte" : "cortes")}", fontBold, XBrushes.Black, colCantidad, y);
                         gfx.DrawString(Moneda(d.TotalValor), fontBold, XBrushes.Black, colValor, y);
