@@ -2366,6 +2366,7 @@ namespace Agendamiento.API.Controllers
                                     cp.citaNavigation.cliente,
                                     cp.citaNavigation.bono,
                                     cp.citaNavigation.fidelidad,
+                                    cp.citaNavigation.alias,
 
                                     NombreRecurso = ContextBD.Usuarios
                                         .Where(u => u.id == cp.citaNavigation.recurso)
@@ -2376,7 +2377,7 @@ namespace Agendamiento.API.Controllers
                                         .Where(cl => cl.id == cp.citaNavigation.cliente)
                                         .Select(cl => new
                                         {
-                                            NombreCliente = cl.nombre,
+                                            NombreCliente = string.IsNullOrWhiteSpace(cp.citaNavigation.alias) ? cl.nombre : cl.nombre + " (" + cp.citaNavigation.alias.Trim() + ")",
                                             TelefonoCliente = cl.telefono
                                         })
                                         .FirstOrDefault(),
@@ -2420,7 +2421,8 @@ namespace Agendamiento.API.Controllers
                                     c.recurso,
                                     c.cliente,
                                     c.NombreRecurso,
-                                    c.Cliente,
+                                    // Cita sin cliente asociado: se muestra solo el alias
+                                    Cliente = c.Cliente ?? (string.IsNullOrWhiteSpace(c.alias) ? null : new { NombreCliente = c.alias.Trim(), TelefonoCliente = (string)null }),
                                     c.FidelidadCantidad,
                                     Servicios = ServicioValorCitaDTO.Repartir(c.ServiciosBase, c.UsaValorCita, c.ValorCita, c.Recargo)
                                 })
@@ -2549,12 +2551,13 @@ namespace Agendamiento.API.Controllers
                                 c.cliente,
                                 c.recurso,
                                 c.comboPromo,
+                                c.alias,
 
                                 Cliente = ContextBD.Clientes
                                     .Where(cl => cl.id == c.cliente)
                                     .Select(cl => new
                                     {
-                                        NombreCliente = cl.nombre,
+                                        NombreCliente = string.IsNullOrWhiteSpace(c.alias) ? cl.nombre : cl.nombre + " (" + c.alias.Trim() + ")",
                                         TelefonoCliente = cl.telefono
                                     })
                                     .FirstOrDefault(),
@@ -2659,7 +2662,7 @@ namespace Agendamiento.API.Controllers
                                     c.estado,
                                     c.recurso,
                                     nombreRecurso = nombresRecursos.GetValueOrDefault(c.recurso),
-                                    nombreCliente = c.Cliente?.NombreCliente,
+                                    nombreCliente = c.Cliente?.NombreCliente ?? (string.IsNullOrWhiteSpace(c.alias) ? null : c.alias.Trim()),
                                     telefonoCliente = c.Cliente?.TelefonoCliente,
                                     servicios = servicios,
                                     fidelidad = fidelidadMensaje
@@ -2685,11 +2688,12 @@ namespace Agendamiento.API.Controllers
                                 c.recurso,
                                 c.descuento,
                                 c.tipoDescuento,
+                                c.alias,
                                 Cliente = ContextBD.Clientes
                                     .Where(cl => cl.id == c.cliente)
                                     .Select(cl => new
                                     {
-                                        NombreCliente = cl.nombre,
+                                        NombreCliente = string.IsNullOrWhiteSpace(c.alias) ? cl.nombre : cl.nombre + " (" + c.alias.Trim() + ")",
                                         TelefonoCliente = cl.telefono
                                     })
                                     .FirstOrDefault(),
@@ -2723,6 +2727,7 @@ namespace Agendamiento.API.Controllers
                                 c.recurso,
                                 c.descuento,
                                 c.tipoDescuento,
+                                c.alias,
                                 c.Cliente,
                                 Servicios = ServicioValorCitaDTO.Repartir(c.ServiciosBase, c.UsaValorCita, c.ValorCita, c.Recargo)
                             })
@@ -2784,7 +2789,7 @@ namespace Agendamiento.API.Controllers
                                     c.estado,
                                     c.recurso,
                                     nombreRecurso = nombresRecursos.GetValueOrDefault(c.recurso),
-                                    nombreCliente = c.Cliente?.NombreCliente,
+                                    nombreCliente = c.Cliente?.NombreCliente ?? (string.IsNullOrWhiteSpace(c.alias) ? null : c.alias.Trim()),
                                     telefonoCliente = c.Cliente?.TelefonoCliente,
                                     servicios = c.Servicios,
                                     fidelidad = fidelidadMensaje
@@ -3058,7 +3063,8 @@ namespace Agendamiento.API.Controllers
                             citaId.metodoPago = dto.metodoPago;
                             if (dto.Valor.HasValue && dto.Valor > 0)
                             {
-                                citaId.valor = dto.Valor;
+                                // El front no envía el recargo por fecha especial: se vuelve a sumar para no perderlo
+                                citaId.valor = dto.Valor + (citaId.recargo ?? 0);
                             }
 
                             var sesion = ContextBD.Sesiones.FirstOrDefault(s => s.cita == citaId.id);
@@ -3197,7 +3203,8 @@ namespace Agendamiento.API.Controllers
 
                                 if (dto.Valor.HasValue && dto.Valor.Value > 0)
                                 {
-                                    citaId.valor = dto.Valor;
+                                    // El front no envía el recargo por fecha especial: se vuelve a sumar para no perderlo
+                                    citaId.valor = dto.Valor + (citaId.recargo ?? 0);
                                 }
 
                                 // 2. Procesar fidelidad si está habilitada.
@@ -3458,7 +3465,8 @@ namespace Agendamiento.API.Controllers
                                 citaId.metodoPago = dto.metodoPago;
                                 if (dto.Valor.HasValue && dto.Valor.Value > 0)
                                 {
-                                    citaId.valor = dto.Valor;
+                                    // El front no envía el recargo por fecha especial: se vuelve a sumar para no perderlo
+                                    citaId.valor = dto.Valor + (citaId.recargo ?? 0);
                                 }
                                 if (fidelidad)
                                 {
@@ -4408,10 +4416,13 @@ namespace Agendamiento.API.Controllers
                         .Where(cl => cl.id == c.cliente)
                         .Select(cl => new
                         {
-                            Nombre = cl.nombre,
+                            Nombre = string.IsNullOrWhiteSpace(c.alias) ? cl.nombre : cl.nombre + " (" + c.alias.Trim() + ")",
                             Telefono = cl.telefono
                         })
                         .FirstOrDefault(),
+
+                    // Para citas sin cliente asociado se muestra solo el alias
+                    c.alias,
 
                     Servicios = c.CitaServicios
                         .Select(cs => new
@@ -4545,7 +4556,7 @@ namespace Agendamiento.API.Controllers
                                 {
                                     id = c.id,
                                     hora = c.fechaInicio.ToString("HH:mm"),
-                                    cliente = c.Cliente?.Nombre,
+                                    cliente = c.Cliente?.Nombre ?? (string.IsNullOrWhiteSpace(c.alias) ? null : c.alias.Trim()),
                                     telefono = c.Cliente?.Telefono,
 
                                     servicio = string.Join(" + ",
