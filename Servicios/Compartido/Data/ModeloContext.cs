@@ -443,9 +443,9 @@ namespace Compartido.Data
                     .HasMaxLength(100)
                     .IsUnicode(false);
 
+                // varchar(max)
                 entity.Property(e => e.valor)
                     .IsRequired()
-                    .HasMaxLength(100)
                     .IsUnicode(false);
             });
 
