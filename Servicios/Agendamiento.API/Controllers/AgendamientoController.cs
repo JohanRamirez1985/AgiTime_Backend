@@ -395,6 +395,9 @@ namespace Agendamiento.API.Controllers
                         // 5. CREAR LA CITA
                         // =====================================================
 
+                        // Recargo por fecha especial (24 y 31 de diciembre, por parámetro). Uno por cita y es del barbero
+                        decimal recargoCualquiera = agendaService.GetRecargoFechaEspecial(ContextBD, dto.FechaIni);
+
                         var nuevo = new Cita
                         {
                             fechaInicio = dto.FechaIni,
@@ -405,7 +408,8 @@ namespace Agendamiento.API.Controllers
                                 ? idCliente
                                 : null,
 
-                            valor = dto.Valor,
+                            valor = recargoCualquiera > 0 ? (dto.Valor ?? 0) + recargoCualquiera : dto.Valor,
+                            recargo = recargoCualquiera > 0 ? recargoCualquiera : null,
 
                             estado = dto.UsuarioCreacion == "Usuario"
                                 ? Estados.Asistio
@@ -701,6 +705,11 @@ namespace Agendamiento.API.Controllers
                                 descuento = true;
                             }
 
+                            // Recargo por fecha especial (24 y 31 de diciembre, por parámetro). Se suma después del descuento,
+                            // así el recargo nunca se descuenta. Uno por cita y es del barbero
+                            decimal recargoFecha = agendaService.GetRecargoFechaEspecial(ContextBD, dto.FechaIni);
+                            valorFinal += recargoFecha;
+
                             var nuevo = new Cita
                             {
                                 fechaInicio = dto.FechaIni,
@@ -718,6 +727,7 @@ namespace Agendamiento.API.Controllers
                                 alias = dto.alias,
                                 descuento = descuento,
                                 tipoDescuento = tipoDescuento,
+                                recargo = recargoFecha > 0 ? recargoFecha : null,
                                 // Sede donde se realiza el servicio (barbero prestado en otra sede). Solo empresa 2
                                 sede = empresa.id == 2 && dto.sede > 0 ? dto.sede : null
                             };
@@ -2383,6 +2393,7 @@ namespace Agendamiento.API.Controllers
                                         || cp.citaNavigation.comboPromo == true
                                         || cp.citaNavigation.CitaServicios.Any(cs => cs.servicioNavigation.valor == 0),
                                     ValorCita = cp.citaNavigation.valor ?? 0,
+                                    Recargo = cp.citaNavigation.recargo ?? 0,
 
                                     ServiciosBase = cp.citaNavigation.CitaServicios
                                         .OrderBy(cs => cs.id)
@@ -2411,7 +2422,7 @@ namespace Agendamiento.API.Controllers
                                     c.NombreRecurso,
                                     c.Cliente,
                                     c.FidelidadCantidad,
-                                    Servicios = ServicioValorCitaDTO.Repartir(c.ServiciosBase, c.UsaValorCita, c.ValorCita)
+                                    Servicios = ServicioValorCitaDTO.Repartir(c.ServiciosBase, c.UsaValorCita, c.ValorCita, c.Recargo)
                                 })
                                 .ToList()
                         })
@@ -2555,6 +2566,7 @@ namespace Agendamiento.API.Controllers
                                         || c.comboPromo == true
                                         || c.CitaServicios.Any(cs => cs.servicioNavigation.valor == 0),
                                 ValorCita = c.valor ?? 0,
+                                Recargo = c.recargo ?? 0,
 
                                 ServiciosBase = c.CitaServicios
                                     .OrderBy(cs => cs.id)
@@ -2584,7 +2596,7 @@ namespace Agendamiento.API.Controllers
                                             Valor = c.ValorCita
                                         }
                                     }
-                                    : ServicioValorCitaDTO.Repartir(c.ServiciosBase, c.UsaValorCita, c.ValorCita);
+                                    : ServicioValorCitaDTO.Repartir(c.ServiciosBase, c.UsaValorCita, c.ValorCita, c.Recargo);
 
                                 var fidelidadCantidad = ContextBD.Fidelidads
                                     .Where(f => f.cliente == c.cliente)
@@ -2689,6 +2701,7 @@ namespace Agendamiento.API.Controllers
                                         || c.comboPromo == true
                                         || c.CitaServicios.Any(cs => cs.servicioNavigation.valor == 0),
                                 ValorCita = c.valor ?? 0,
+                                Recargo = c.recargo ?? 0,
 
                                 ServiciosBase = c.CitaServicios
                                     .OrderBy(cs => cs.id)
@@ -2711,7 +2724,7 @@ namespace Agendamiento.API.Controllers
                                 c.descuento,
                                 c.tipoDescuento,
                                 c.Cliente,
-                                Servicios = ServicioValorCitaDTO.Repartir(c.ServiciosBase, c.UsaValorCita, c.ValorCita)
+                                Servicios = ServicioValorCitaDTO.Repartir(c.ServiciosBase, c.UsaValorCita, c.ValorCita, c.Recargo)
                             })
                             .ToList();
 
@@ -3242,11 +3255,13 @@ namespace Agendamiento.API.Controllers
 
                                         if (citaId.valor.HasValue && citaId.valor.Value > 0)
                                         {
-                                            decimal valorOriginal = citaId.valor.Value;
+                                            // El recargo por fecha especial no se descuenta
+                                            decimal recargoCita = citaId.recargo ?? 0;
+                                            decimal valorOriginal = Math.Max(citaId.valor.Value - recargoCita, 0);
 
                                             decimal descuento = valorOriginal * porcentajePorCita / 100m;
 
-                                            citaId.valor = valorOriginal - descuento;
+                                            citaId.valor = valorOriginal - descuento + recargoCita;
 
                                             citaId.fidelidad = true;
                                             // Porcentaje de fidelidad aplicado a esta cita
@@ -3490,7 +3505,10 @@ namespace Agendamiento.API.Controllers
                                             {
                                                 if (citaId.descuento != true)
                                                 {
-                                                    citaId.valor = citaId.valor.Value - (citaId.valor.Value * nivel.porcentaje / 100);
+                                                    // El recargo por fecha especial no se descuenta
+                                                    decimal recargoCita = citaId.recargo ?? 0;
+                                                    decimal valorBase = Math.Max(citaId.valor.Value - recargoCita, 0);
+                                                    citaId.valor = valorBase - (valorBase * nivel.porcentaje / 100) + recargoCita;
                                                     citaId.fidelidad = true;
                                                     // Porcentaje de fidelidad aplicado a esta cita
                                                     citaId.tipoDescuento = $"{nivel.porcentaje.ToString("0.##", CultureInfo.InvariantCulture)}%";

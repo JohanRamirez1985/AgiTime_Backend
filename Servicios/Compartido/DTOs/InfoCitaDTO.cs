@@ -19,5 +19,7 @@ namespace Compartido.DTOs
         public bool fidelidad { get; set; }
         public bool descuento { get; set; }
         public string tipoDescuento { get; set; }
+        // Recargo por fecha especial que falta sumar al valor (solo cuando el valor sale del precio del servicio)
+        public decimal recargo { get; set; }
     }
 }

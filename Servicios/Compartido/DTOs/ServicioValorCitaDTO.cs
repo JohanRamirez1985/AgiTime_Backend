@@ -19,10 +19,25 @@ namespace Compartido.DTOs
         /// para que la suma de los servicios sea igual al valor de la cita.
         /// Si no, cada servicio conserva su valor.
         /// </summary>
-        public static List<ServicioValorCitaDTO> Repartir(List<ServicioValorCitaDTO> servicios, bool usaValorCita, decimal valorCita)
+        public static List<ServicioValorCitaDTO> Repartir(List<ServicioValorCitaDTO> servicios, bool usaValorCita, decimal valorCita, decimal recargo = 0)
         {
             if (!usaValorCita)
+            {
+                // Recargo por fecha especial: el valor de la cita ya lo trae; con precios de servicio se suma una vez al primero
+                if (recargo > 0 && servicios.Count > 0)
+                {
+                    return servicios
+                        .Select((s, i) => new ServicioValorCitaDTO
+                        {
+                            Id = s.Id,
+                            Nombre = s.Nombre,
+                            Valor = i == 0 ? s.Valor + recargo : s.Valor
+                        })
+                        .ToList();
+                }
+
                 return servicios;
+            }
 
             return servicios
                 .Select((s, i) => new ServicioValorCitaDTO
