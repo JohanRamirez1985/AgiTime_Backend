@@ -35,6 +35,7 @@ namespace Compartido.Data.Modelos
         public string tipoDescuento { get; set; }
         public bool? comboPromo { get; set; }
         public int? sede { get; set; }
+        public decimal? recargo { get; set; }
 
         public virtual ICollection<CitaPadre> CitaPadres { get; set; }
         public virtual ICollection<CitaServicio> CitaServicios { get; set; }

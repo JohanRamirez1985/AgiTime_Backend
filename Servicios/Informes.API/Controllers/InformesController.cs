@@ -247,10 +247,18 @@ namespace Informes.API.Controllers
                                     pagoServicio = s.esPago,
                                     valor = emp == 2 ? s.nombre == "Otro" || c.bono == true || c.fidelidad == true || c.descuento == true || c.comboPromo == true || s.valor == 0 ? c.valor : s.valor - (c.bono.GetValueOrDefault() ? bono : 0)
                                             : (c.bono == true || c.fidelidad == true || c.descuento == true || c.comboPromo == true || s.valor == 0 ? (c.valor ?? 0) : (s.valor ?? 0)),
+                                    // Recargo por fecha especial: solo falta sumarlo cuando el valor sale del precio del servicio
+                                    recargo = (emp == 2 && s.nombre == "Otro") || c.bono == true || c.fidelidad == true || c.descuento == true || c.comboPromo == true || s.valor == 0 ? 0 : (c.recargo ?? 0),
                                     bono = c.bono,
                                     metodoPago = c.metodoPago
                                 })
                                .ToList();
+
+                    // Recargo por fecha especial: una vez por cita (primer servicio)
+                    var citasConRecargo = new HashSet<int>();
+                    info = info
+                        .Select(x => x.recargo > 0 && citasConRecargo.Add(x.idCita) ? x with { valor = (x.valor ?? 0) + x.recargo } : x)
+                        .ToList();
 
                     var pagas = info.Where(i => i.pagoCita == true && i.pagoServicio == true).ToList();
                     var obsequios = info.Where(i => i.pagoCita == true && i.pagoServicio == false).ToList();
@@ -456,6 +464,8 @@ namespace Informes.API.Controllers
                                     pagoCita = c.pago ?? false,
                                     pagoServicio = s.esPago ?? false,
                                     valor = s.nombre == "Otro" || c.bono == true || c.fidelidad == true || c.descuento == true || c.comboPromo == true ? (c.valor ?? 0) : (s.valor ?? 0) - (c.bono.GetValueOrDefault() ? bono : 0),
+                                    // Recargo por fecha especial: solo falta sumarlo cuando el valor sale del precio del servicio
+                                    recargo = s.nombre == "Otro" || c.bono == true || c.fidelidad == true || c.descuento == true || c.comboPromo == true ? 0 : (c.recargo ?? 0),
                                     bono = c.bono ?? false,
                                     sedeCita = c.sede,
                                     fidelidad = c.fidelidad ?? false,
@@ -463,6 +473,9 @@ namespace Informes.API.Controllers
                                     tipoDescuento = c.tipoDescuento
                                 })
                                .ToList();
+
+                    // Recargo por fecha especial: una vez por cita y completo para el barbero
+                    informeService.AplicarRecargo(info);
 
                     // Valor del barbero (porcentaje o incumplimiento) para los cortes en su propia sede
                     valorDescuentoPorCorte = informeService.GetValorDescuento(info, parametros, listaBarberos, u);
@@ -751,6 +764,8 @@ namespace Informes.API.Controllers
                                     pagoCita = c.pago ?? false,
                                     pagoServicio = s.esPago ?? false,
                                     valor = s.nombre == "Otro" || c.bono == true || c.fidelidad == true || c.descuento == true || c.comboPromo == true ? (c.valor ?? 0) : (s.valor ?? 0) - (c.bono.GetValueOrDefault() ? bono : 0),
+                                    // Recargo por fecha especial: solo falta sumarlo cuando el valor sale del precio del servicio
+                                    recargo = s.nombre == "Otro" || c.bono == true || c.fidelidad == true || c.descuento == true || c.comboPromo == true ? 0 : (c.recargo ?? 0),
                                     bono = c.bono ?? false,
                                     sedeCita = c.sede,
                                     fidelidad = c.fidelidad ?? false,
@@ -758,6 +773,9 @@ namespace Informes.API.Controllers
                                     tipoDescuento = c.tipoDescuento
                                 })
                                .ToList();
+
+                    // Recargo por fecha especial: una vez por cita y completo para el barbero
+                    informeService.AplicarRecargo(info);
 
                     if (!info.Any())
                         continue;

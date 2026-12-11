@@ -1918,6 +1918,21 @@ namespace Informes.API.Servicios
             return Math.Floor(cuota * (1 - porcentaje / 100m));
         }
 
+        /// <summary>
+        /// Suma el recargo por fecha especial (24 y 31 de diciembre) una sola vez por cita, en su primer servicio.
+        /// Solo llega recargo cuando el valor salió del precio del servicio; si salió de cita.valor ya viene incluido.
+        /// </summary>
+        public List<InfoCitaDTO> AplicarRecargo(List<InfoCitaDTO> info)
+        {
+            foreach (var grupo in info.Where(i => i.recargo > 0).GroupBy(i => i.idCita))
+            {
+                var primero = grupo.First();
+                primero.valor += primero.recargo;
+            }
+
+            return info;
+        }
+
         public int GetInt(Parametro? parametro)
         {
             if (parametro == null)

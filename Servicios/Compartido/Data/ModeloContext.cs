@@ -125,6 +125,8 @@ namespace Compartido.Data
 
                 entity.Property(e => e.pago).HasDefaultValueSql("((0))");
 
+                entity.Property(e => e.recargo).HasColumnType("decimal(18, 0)");
+
                 entity.Property(e => e.tipoDescuento)
                     .HasMaxLength(100)
                     .IsUnicode(false);
