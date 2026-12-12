@@ -40,6 +40,8 @@ namespace Compartido.DTOs
         public bool seleccionoCualquiera { get; set; } = false;
         public int sede { get; set; }
         public string alias { get; set; }
+        // Bebida que eligió el cliente al agendar (una sola). Si no llega queda null
+        public string bebida { get; set; }
         // consultarMiAgenda: si llega true solo se consultan las citas en estado Asistio
         public bool agendaAsistio { get; set; } = false;
     }

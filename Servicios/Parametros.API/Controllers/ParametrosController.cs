@@ -1074,6 +1074,75 @@ namespace Parametros.API.Controllers
             }
         }
 
+        /// <summary>
+        /// Bebidas que se le ofrecen al cliente al agendar. Se configuran en el parámetro "Bebidas"
+        /// separadas por coma (ej. "Tinto,Agua,Gaseosa"). Si el parámetro no existe o está inactivo
+        /// devuelve exito = false y el front no hace la pregunta.
+        /// </summary>
+        [HttpGet("bebidas")]
+        public IActionResult Bebidas([FromQuery] int emp)
+        {
+            string nombreBase = string.Empty;
+            try
+            {
+                var empresa = ContextGene.Empresas.FirstOrDefault(e => e.id == emp && e.estado == Estados.Activo);
+                var resultado = ValidacionEmpresa.ValidarEmpresa(empresa);
+
+                if (!resultado.Exito)
+                {
+                    return Ok(new
+                    {
+                        mensaje = resultado.Mensaje,
+                        exito = false
+                    });
+                }
+
+                nombreBase = empresa.conexionBD;
+
+                var connectionTemplate = configuracion["ConnectionStrings:ConnectionFactory"];
+                var connectionString = string.Format(connectionTemplate, empresa.conexionBD);
+
+                using var ContextBD = ContextFact.Create(connectionString);
+
+                var parametro = ContextBD.Parametros.FirstOrDefault(p => p.tipo == "Bebidas" && p.estado);
+
+                var lista = (parametro?.valor ?? string.Empty)
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                if (lista.Count == 0)
+                {
+                    return Ok(new
+                    {
+                        mensaje = "No hay bebidas configuradas",
+                        exito = false,
+                        datos = lista
+                    });
+                }
+
+                // Texto de la pregunta que muestra el front (parámetro "MensajeBebidas")
+                var mensajeBebidas = ContextBD.Parametros.FirstOrDefault(p => p.tipo == "MensajeBebidas" && p.estado)?.valor;
+
+                return Ok(new
+                {
+                    exito = true,
+                    mensajeBebida = string.IsNullOrWhiteSpace(mensajeBebidas) ? "¿Deseas tomar alguna bebida?" : mensajeBebidas.Trim(),
+                    datos = lista
+                });
+            }
+            catch (Exception ex)
+            {
+                LogsCatch.GuardarError(ex, configuracion, ContextFact, nombreBase);
+
+                return StatusCode(500, new
+                {
+                    mensaje = "Ocurrió un error interno",
+                    exito = false
+                });
+            }
+        }
+
         [HttpGet("mensajesWhatsApp")]
         public IActionResult MensajesWhatsApp([FromQuery] int emp)
         {
