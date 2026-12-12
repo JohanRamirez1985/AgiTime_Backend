@@ -396,7 +396,7 @@ namespace Agendamiento.API.Controllers
                         // =====================================================
 
                         // Recargo por fecha especial (24 y 31 de diciembre, por parámetro). Uno por cita y es del barbero
-                        decimal recargoCualquiera = agendaService.GetRecargoFechaEspecial(ContextBD, dto.FechaIni);
+                        decimal recargoCualquiera = agendaService.GetRecargoFechaEspecial(ContextBD, dto.FechaIni, dto.recurso);
 
                         var nuevo = new Cita
                         {
@@ -424,7 +424,8 @@ namespace Agendamiento.API.Controllers
                             liquidado = false,
                             fechaCreacion = dto.FechaCreacion,
                             usuarioCreacion = dto.UsuarioCreacion,
-                            alias = dto.alias
+                            alias = dto.alias,
+                            bebida = string.IsNullOrWhiteSpace(dto.bebida) ? null : dto.bebida.Trim()
                         };
 
                         ContextBD.Citas.Add(nuevo);
@@ -707,7 +708,7 @@ namespace Agendamiento.API.Controllers
 
                             // Recargo por fecha especial (24 y 31 de diciembre, por parámetro). Se suma después del descuento,
                             // así el recargo nunca se descuenta. Uno por cita y es del barbero
-                            decimal recargoFecha = agendaService.GetRecargoFechaEspecial(ContextBD, dto.FechaIni);
+                            decimal recargoFecha = agendaService.GetRecargoFechaEspecial(ContextBD, dto.FechaIni, dto.recurso);
                             valorFinal += recargoFecha;
 
                             var nuevo = new Cita
@@ -725,6 +726,7 @@ namespace Agendamiento.API.Controllers
                                 fechaCreacion = dto.FechaCreacion,
                                 usuarioCreacion = dto.UsuarioCreacion,
                                 alias = dto.alias,
+                                bebida = string.IsNullOrWhiteSpace(dto.bebida) ? null : dto.bebida.Trim(),
                                 descuento = descuento,
                                 tipoDescuento = tipoDescuento,
                                 recargo = recargoFecha > 0 ? recargoFecha : null,
@@ -969,6 +971,7 @@ namespace Agendamiento.API.Controllers
                                 fechaCreacion = dto.FechaCreacion,
                                 usuarioCreacion = dto.UsuarioCreacion,
                                 alias = dto.alias,
+                                bebida = string.IsNullOrWhiteSpace(dto.bebida) ? null : dto.bebida.Trim(),
                                 comboPromo = dto.promociones
                             };
 
@@ -1239,7 +1242,8 @@ namespace Agendamiento.API.Controllers
                             fechaCreacion = dto.FechaCreacion,
                             usuarioCreacion = dto.UsuarioCreacion,
                             orden = idOrden,
-                            alias = dto.alias
+                            alias = dto.alias,
+                            bebida = string.IsNullOrWhiteSpace(dto.bebida) ? null : dto.bebida.Trim()
                         };
 
                         ContextBD.Citas.Add(nuevo);
@@ -1470,7 +1474,8 @@ namespace Agendamiento.API.Controllers
                             fechaCreacion = dto.FechaCreacion,
                             usuarioCreacion = dto.UsuarioCreacion,
                             orden = dto.orden.Id,
-                            alias = dto.alias
+                            alias = dto.alias,
+                            bebida = string.IsNullOrWhiteSpace(dto.bebida) ? null : dto.bebida.Trim()
                         };
 
                         ContextBD.Citas.Add(nuevo);
@@ -2367,6 +2372,7 @@ namespace Agendamiento.API.Controllers
                                     cp.citaNavigation.bono,
                                     cp.citaNavigation.fidelidad,
                                     cp.citaNavigation.alias,
+                                    cp.citaNavigation.bebida,
 
                                     NombreRecurso = ContextBD.Usuarios
                                         .Where(u => u.id == cp.citaNavigation.recurso)
@@ -2424,6 +2430,7 @@ namespace Agendamiento.API.Controllers
                                     // Cita sin cliente asociado: se muestra solo el alias
                                     Cliente = c.Cliente ?? (string.IsNullOrWhiteSpace(c.alias) ? null : new { NombreCliente = c.alias.Trim(), TelefonoCliente = (string)null }),
                                     c.FidelidadCantidad,
+                                    c.bebida,
                                     Servicios = ServicioValorCitaDTO.Repartir(c.ServiciosBase, c.UsaValorCita, c.ValorCita, c.Recargo)
                                 })
                                 .ToList()
@@ -2476,6 +2483,7 @@ namespace Agendamiento.API.Controllers
                                         c.NombreRecurso,
                                         c.Cliente,
                                         c.Servicios,
+                                        c.bebida,
                                         fidelidad = fidelidadMensaje
                                     };
                                 })
@@ -2552,6 +2560,7 @@ namespace Agendamiento.API.Controllers
                                 c.recurso,
                                 c.comboPromo,
                                 c.alias,
+                                c.bebida,
 
                                 Cliente = ContextBD.Clientes
                                     .Where(cl => cl.id == c.cliente)
@@ -2665,6 +2674,7 @@ namespace Agendamiento.API.Controllers
                                     nombreCliente = c.Cliente?.NombreCliente ?? (string.IsNullOrWhiteSpace(c.alias) ? null : c.alias.Trim()),
                                     telefonoCliente = c.Cliente?.TelefonoCliente,
                                     servicios = servicios,
+                                    bebida = c.bebida,
                                     fidelidad = fidelidadMensaje
                                 };
                             })
@@ -2689,6 +2699,7 @@ namespace Agendamiento.API.Controllers
                                 c.descuento,
                                 c.tipoDescuento,
                                 c.alias,
+                                c.bebida,
                                 Cliente = ContextBD.Clientes
                                     .Where(cl => cl.id == c.cliente)
                                     .Select(cl => new
@@ -2728,6 +2739,7 @@ namespace Agendamiento.API.Controllers
                                 c.descuento,
                                 c.tipoDescuento,
                                 c.alias,
+                                c.bebida,
                                 c.Cliente,
                                 Servicios = ServicioValorCitaDTO.Repartir(c.ServiciosBase, c.UsaValorCita, c.ValorCita, c.Recargo)
                             })
@@ -2792,6 +2804,7 @@ namespace Agendamiento.API.Controllers
                                     nombreCliente = c.Cliente?.NombreCliente ?? (string.IsNullOrWhiteSpace(c.alias) ? null : c.alias.Trim()),
                                     telefonoCliente = c.Cliente?.TelefonoCliente,
                                     servicios = c.Servicios,
+                                    bebida = c.bebida,
                                     fidelidad = fidelidadMensaje
                                 };
                             })
@@ -4142,6 +4155,11 @@ namespace Agendamiento.API.Controllers
                                     .Select(cp => cp.cita)
                                     .ToList();
 
+                                // La cita se borra y se vuelve a crear: se conserva la bebida que eligió el cliente
+                                string bebidaCita = !string.IsNullOrWhiteSpace(dto.bebida)
+                                    ? dto.bebida.Trim()
+                                    : ContextBD.Citas.Where(c => idsCitas.Contains(c.id) && c.bebida != null).Select(c => c.bebida).FirstOrDefault();
+
                                 var servicios = ContextBD.CitaServicios
                                     .Where(cs => idsCitas.Contains(cs.cita));
 
@@ -4174,7 +4192,8 @@ namespace Agendamiento.API.Controllers
                                         bono = dto.UsuarioCreacion == "Usuario" ? detalleCita.Bono : null,
                                         liquidado = false,
                                         fechaCreacion = dto.FechaCreacion,
-                                        usuarioCreacion = dto.UsuarioCreacion
+                                        usuarioCreacion = dto.UsuarioCreacion,
+                                        bebida = bebidaCita
                                     };
 
                                     ContextBD.Citas.Add(nuevaCita);
@@ -4206,6 +4225,11 @@ namespace Agendamiento.API.Controllers
                                         .Where(cp => cp.padre == cita.id)
                                         .Select(cp => cp.cita)
                                         .ToList();
+
+                                    // La cita se borra y se vuelve a crear: se conserva la bebida que eligió el cliente
+                                    string bebidaCita = !string.IsNullOrWhiteSpace(dto.bebida)
+                                        ? dto.bebida.Trim()
+                                        : ContextBD.Citas.Where(c => idsCitas.Contains(c.id) && c.bebida != null).Select(c => c.bebida).FirstOrDefault();
 
                                     var servicios = ContextBD.CitaServicios
                                         .Where(cs => idsCitas.Contains(cs.cita));
@@ -4239,7 +4263,8 @@ namespace Agendamiento.API.Controllers
                                             bono = dto.UsuarioCreacion == "Usuario" ? detalleCita.Bono : null,
                                             liquidado = false,
                                             fechaCreacion = dto.FechaCreacion,
-                                            usuarioCreacion = dto.UsuarioCreacion
+                                            usuarioCreacion = dto.UsuarioCreacion,
+                                            bebida = bebidaCita
                                         };
 
                                         ContextBD.Citas.Add(nuevaCita);
@@ -4423,6 +4448,7 @@ namespace Agendamiento.API.Controllers
 
                     // Para citas sin cliente asociado se muestra solo el alias
                     c.alias,
+                    c.bebida,
 
                     Servicios = c.CitaServicios
                         .Select(cs => new
@@ -4558,6 +4584,7 @@ namespace Agendamiento.API.Controllers
                                     hora = c.fechaInicio.ToString("HH:mm"),
                                     cliente = c.Cliente?.Nombre ?? (string.IsNullOrWhiteSpace(c.alias) ? null : c.alias.Trim()),
                                     telefono = c.Cliente?.Telefono,
+                                    bebida = c.bebida,
 
                                     servicio = string.Join(" + ",
                                         c.Servicios

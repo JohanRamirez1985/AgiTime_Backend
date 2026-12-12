@@ -426,30 +426,57 @@ namespace Agendamiento.API.Servicios
         /// Recargo por fecha especial (por ejemplo 24 y 31 de diciembre).
         /// Parámetros: RecargoFechasEspeciales = "24/12,31/12" (día/mes, todos los años)
         /// y ValorRecargoFechasEspeciales = "5000". Si alguno está inactivo o vacío no hay recargo.
-        /// El recargo es uno por cita y es completo para el barbero en la liquidación.
+        /// Dueños: si el recurso de la cita está en UsuariosRecargoDuenos = "3,4" se cobra
+        /// ValorRecargoFechasEspecialesDuenos = "10000"; si esos parámetros no están activos se cobra el valor general.
+        /// El recargo es uno por cita y es completo para el barbero (o dueño) en la liquidación.
         /// </summary>
-        public decimal GetRecargoFechaEspecial(ModeloContext ContextBD, DateTime fechaCita)
+        public decimal GetRecargoFechaEspecial(ModeloContext ContextBD, DateTime fechaCita, int recurso)
         {
             var fechas = ContextBD.Parametros.FirstOrDefault(p => p.tipo == "RecargoFechasEspeciales" && p.estado);
-            var valor = ContextBD.Parametros.FirstOrDefault(p => p.tipo == "ValorRecargoFechasEspeciales" && p.estado);
 
-            if (fechas == null || valor == null || string.IsNullOrWhiteSpace(fechas.valor))
+            if (fechas == null || string.IsNullOrWhiteSpace(fechas.valor))
                 return 0m;
 
-            if (!decimal.TryParse(valor.valor?.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var recargo) || recargo <= 0)
-                return 0m;
-
-            foreach (var item in fechas.valor.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                var partes = item.Split('/', StringSplitOptions.TrimEntries);
-
-                if (partes.Length == 2
+            bool esFechaEspecial = fechas.valor
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(item => item.Split('/', StringSplitOptions.TrimEntries))
+                .Any(partes => partes.Length == 2
                     && int.TryParse(partes[0], out int dia)
                     && int.TryParse(partes[1], out int mes)
-                    && fechaCita.Day == dia && fechaCita.Month == mes)
-                {
-                    return recargo;
-                }
+                    && fechaCita.Day == dia && fechaCita.Month == mes);
+
+            if (!esFechaEspecial)
+                return 0m;
+
+            // Dueños: valor propio si el recurso está en la lista
+            var usuariosDuenos = ContextBD.Parametros.FirstOrDefault(p => p.tipo == "UsuariosRecargoDuenos" && p.estado);
+
+            bool esDueno = usuariosDuenos != null
+                && !string.IsNullOrWhiteSpace(usuariosDuenos.valor)
+                && usuariosDuenos.valor
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Any(id => int.TryParse(id, out int idUsuario) && idUsuario == recurso);
+
+            if (esDueno)
+            {
+                decimal recargoDueno = LeerValorRecargo(ContextBD, "ValorRecargoFechasEspecialesDuenos");
+
+                if (recargoDueno > 0)
+                    return recargoDueno;
+            }
+
+            return LeerValorRecargo(ContextBD, "ValorRecargoFechasEspeciales");
+        }
+
+        private static decimal LeerValorRecargo(ModeloContext ContextBD, string tipo)
+        {
+            var parametro = ContextBD.Parametros.FirstOrDefault(p => p.tipo == tipo && p.estado);
+
+            if (parametro != null
+                && decimal.TryParse(parametro.valor?.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var valor)
+                && valor > 0)
+            {
+                return valor;
             }
 
             return 0m;
