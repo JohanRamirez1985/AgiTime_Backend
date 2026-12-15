@@ -17,6 +17,8 @@ namespace Compartido.Data.Modelos
         public string sede { get; set; }
         public DateTime fechaCreacion { get; set; }
         public string usuarioCreacion { get; set; }
+        // Valor que se le pasó al barbero de la cuota (incremento de precios por temporada). Null si no aplicó
+        public decimal? incremento { get; set; }
 
         public virtual Cita citaNavigation { get; set; }
     }

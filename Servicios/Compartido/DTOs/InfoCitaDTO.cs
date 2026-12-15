@@ -21,5 +21,6 @@ namespace Compartido.DTOs
         public string tipoDescuento { get; set; }
         // Recargo por fecha especial que falta sumar al valor (solo cuando el valor sale del precio del servicio)
         public decimal recargo { get; set; }
+        public bool comboPromo { get; set; }
     }
 }
