@@ -532,11 +532,59 @@ namespace Agendamiento.API.Controllers
 
                         fidelidadMensaje = agendaService.ObtenerMensajeFidelidad(idCliente, new[] { nuevo.id }, empresa, ContextBD);
 
+                        // =====================================================
+                        // 10. INFORMACIÓN DE LA CITA PARA EL FRONT
+                        // El back asignó hora y barbero, por eso se devuelve la cita completa.
+                        // =====================================================
+
+                        var idsServicios = (dto.servicios ?? new List<CitaServiciosDTO>()).Select(s => s.Servicio).ToList();
+
+                        var serviciosBase = ContextBD.Servicios
+                            .Where(s => idsServicios.Contains(s.id))
+                            .Select(s => new ServicioValorCitaDTO
+                            {
+                                Id = s.id,
+                                Nombre = s.nombre,
+                                Valor = s.valor ?? 0
+                            })
+                            .ToList()
+                            .OrderBy(s => idsServicios.IndexOf(s.Id))
+                            .ToList();
+
+                        var sedeRecurso = ContextBD.Usuarios
+                            .Where(u => u.id == nuevo.recurso)
+                            .Select(u => new { u.sede, NombreSede = u.sedeNavigation.Nombre })
+                            .FirstOrDefault();
+
+                        var infoCita = new
+                        {
+                            id = nuevo.id,
+                            fechaInicio = nuevo.fechaInicio,
+                            fechaFin = nuevo.fechaFin,
+                            hora = nuevo.hora,
+                            recurso = nuevo.recurso,
+                            nombreRecurso = infoRecurso?.Nombre,
+                            sede = sedeRecurso?.sede,
+                            nombreSede = sedeRecurso?.NombreSede ?? infoRecurso?.NombreSede,
+                            cliente = nuevo.cliente,
+                            nombreCliente = string.IsNullOrWhiteSpace(nuevo.alias)
+                                ? (string.IsNullOrWhiteSpace(nombreCliente) ? null : nombreCliente)
+                                : string.IsNullOrWhiteSpace(nombreCliente) ? nuevo.alias.Trim() : $"{nombreCliente} ({nuevo.alias.Trim()})",
+                            telefonoCliente = string.IsNullOrWhiteSpace(telefonoCliente) ? null : telefonoCliente,
+                            valor = nuevo.valor,
+                            recargo = nuevo.recargo,
+                            bebida = nuevo.bebida,
+                            estado = nuevo.estado,
+                            // Igual que consultarCitasRecurso: el recargo va sumado al primer servicio
+                            servicios = ServicioValorCitaDTO.Repartir(serviciosBase, false, nuevo.valor ?? 0, nuevo.recargo ?? 0)
+                        };
+
                         return Ok(new
                         {
                             mensaje = "Cita registrada exitosamente",
                             exito = true,
-                            fidelidadMensaje = fidelidadMensaje
+                            fidelidadMensaje = fidelidadMensaje,
+                            cita = infoCita
                         });
                     }
                     else
@@ -709,6 +757,18 @@ namespace Agendamiento.API.Controllers
                             // Recargo por fecha especial (24 y 31 de diciembre, por parámetro). Se suma después del descuento,
                             // así el recargo nunca se descuenta. Uno por cita y es del barbero
                             decimal recargoFecha = agendaService.GetRecargoFechaEspecial(ContextBD, dto.FechaIni, dto.recurso);
+
+                            // Sede del servicio: solo empresa 2, cuando el barbero crea la cita en una sede distinta a la suya.
+                            // Si agenda el cliente, o es la sede del barbero, queda null
+                            int? sedeOtra = null;
+
+                            if (empresa.id == 2 && dto.UsuarioCreacion == "Usuario" && dto.sede > 0)
+                            {
+                                int? sedeBarbero = ContextBD.Usuarios.Where(u => u.id == dto.recurso).Select(u => u.sede).FirstOrDefault();
+
+                                if (sedeBarbero != dto.sede)
+                                    sedeOtra = dto.sede;
+                            }
                             valorFinal += recargoFecha;
 
                             var nuevo = new Cita
@@ -730,8 +790,9 @@ namespace Agendamiento.API.Controllers
                                 descuento = descuento,
                                 tipoDescuento = tipoDescuento,
                                 recargo = recargoFecha > 0 ? recargoFecha : null,
-                                // Sede donde se realiza el servicio (barbero prestado en otra sede). Solo empresa 2
-                                sede = empresa.id == 2 && dto.sede > 0 ? dto.sede : null
+                                // Sede donde se realiza el servicio (barbero prestado en otra sede). Solo empresa 2,
+                                // solo cuando la crea el barbero y la sede es distinta a la suya
+                                sede = sedeOtra
                             };
 
                             ContextBD.Citas.Add(nuevo);
