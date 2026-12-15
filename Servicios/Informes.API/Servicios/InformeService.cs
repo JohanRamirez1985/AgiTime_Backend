@@ -1919,6 +1919,78 @@ namespace Informes.API.Servicios
         }
 
         /// <summary>
+        /// Lee los parámetros del incremento de temporada:
+        /// IncrementoBarberoValor = "3000"
+        /// IncrementoBarberoUsuarios = "16,17,19,20:2026-12-14" (id o id:fecha desde la que aplica a ese usuario)
+        /// IncrementoBarberoSedes = "1,3" (sedes que subieron precios)
+        /// IncrementoBarberoFechaInicio = "2026-12-01", IncrementoBarberoFechaFin = "2026-12-31" (opcional)
+        /// IncrementoBarberoNombre = "Servicios diciembre" (texto del desglose; se lee aunque esté inactivo)
+        /// </summary>
+        public IncrementoBarberoDTO GetIncrementoBarbero(ModeloContext ContextBD)
+        {
+            var parametros = ContextBD.Parametros
+                .Where(p => p.tipo.StartsWith("IncrementoBarbero"))
+                .ToList();
+
+            string Valor(string tipo, bool soloActivo = true) =>
+                parametros.FirstOrDefault(p => p.tipo == tipo && (!soloActivo || p.estado))?.valor?.Trim();
+
+            DateTime? Fecha(string texto) =>
+                DateTime.TryParseExact(texto?.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var f) ? f : null;
+
+            var config = new IncrementoBarberoDTO();
+
+            if (decimal.TryParse(Valor("IncrementoBarberoValor"), NumberStyles.Number, CultureInfo.InvariantCulture, out var valor))
+                config.Valor = valor;
+
+            foreach (var item in (Valor("IncrementoBarberoUsuarios") ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var partes = item.Split(':', 2, StringSplitOptions.TrimEntries);
+
+                if (int.TryParse(partes[0], out int idUsuario))
+                    config.Usuarios[idUsuario] = partes.Length == 2 ? Fecha(partes[1]) : null;
+            }
+
+            foreach (var item in (Valor("IncrementoBarberoSedes") ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (int.TryParse(item, out int idSede))
+                    config.Sedes.Add(idSede);
+            }
+
+            config.FechaInicio = Fecha(Valor("IncrementoBarberoFechaInicio"));
+            config.FechaFin = Fecha(Valor("IncrementoBarberoFechaFin"));
+
+            var nombre = Valor("IncrementoBarberoNombre", soloActivo: false);
+            if (!string.IsNullOrWhiteSpace(nombre))
+                config.Nombre = nombre;
+
+            return config;
+        }
+
+        /// <summary>
+        /// Valor que se le pasa al barbero en esta cita (0 si no aplica). Solo cortes Normal sin combo,
+        /// de un usuario parametrizado, dentro de las fechas y hechos en una sede que subió precios.
+        /// </summary>
+        public decimal GetIncrementoCita(IncrementoBarberoDTO config, int usuario, DateTime fechaCita, int sedeCorte, bool esNormal, bool comboPromo)
+        {
+            if (config == null || !config.Activo || !esNormal || comboPromo)
+                return 0m;
+
+            if (!config.Usuarios.TryGetValue(usuario, out var fechaUsuario))
+                return 0m;
+
+            var desde = (fechaUsuario ?? config.FechaInicio).Value.Date;
+
+            if (fechaCita.Date < desde)
+                return 0m;
+
+            if (config.FechaFin.HasValue && fechaCita.Date > config.FechaFin.Value.Date)
+                return 0m;
+
+            return config.Sedes.Contains(sedeCorte) ? config.Valor : 0m;
+        }
+
+        /// <summary>
         /// Suma el recargo por fecha especial (24 y 31 de diciembre) una sola vez por cita, en su primer servicio.
         /// Solo llega recargo cuando el valor salió del precio del servicio; si salió de cita.valor ya viene incluido.
         /// </summary>

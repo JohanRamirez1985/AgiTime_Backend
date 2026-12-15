@@ -448,6 +448,10 @@ namespace Informes.API.Controllers
                 decimal porcentajeCumple = informeService.GetDecimal(ContextBD.Parametros.FirstOrDefault(p => p.tipo == "PorcentajeDescuentoCumpleanos"));
                 decimal porcentajeDiaSemana = informeService.GetDecimal(ContextBD.Parametros.FirstOrDefault(p => p.tipo == "PorcentajeDiaSemana"));
 
+                // Incremento de temporada (parámetros IncrementoBarbero*)
+                var incremento = informeService.GetIncrementoBarbero(ContextBD);
+                var citasConIncremento = new HashSet<int>();
+
                 foreach (Usuario u in usuarios)
                 {
                     var info = (from c in ContextBD.Citas
@@ -470,7 +474,8 @@ namespace Informes.API.Controllers
                                     sedeCita = c.sede,
                                     fidelidad = c.fidelidad ?? false,
                                     descuento = c.descuento ?? false,
-                                    tipoDescuento = c.tipoDescuento
+                                    tipoDescuento = c.tipoDescuento,
+                                    comboPromo = c.comboPromo ?? false
                                 })
                                .ToList();
 
@@ -515,6 +520,22 @@ namespace Informes.API.Controllers
                             tipo = item.pagoCita ? "Obsequio" : "Descanso";
                         }
 
+                        // Incremento de temporada: igual que liquidacionSemanal (una vez por cita, al final)
+                        decimal incrementoCita = 0;
+
+                        if (!citasConIncremento.Contains(item.idCita))
+                        {
+                            incrementoCita = informeService.GetIncrementoCita(incremento, u.id, item.fechaIni,
+                                sedeCorte?.id ?? u.sede, tipo == "Normal", item.comboPromo);
+
+                            if (incrementoCita > 0)
+                            {
+                                citasConIncremento.Add(item.idCita);
+                                valorBarberia -= incrementoCita;
+                                valorBarbero += incrementoCita;
+                            }
+                        }
+
                         return new
                         {
                             tipo,
@@ -527,7 +548,8 @@ namespace Informes.API.Controllers
                             sede = sedeCorte?.Nombre ?? u.sedeNavigation.Nombre,
                             item.fidelidad,
                             item.descuento,
-                            item.tipoDescuento
+                            item.tipoDescuento,
+                            incremento = incrementoCita
                         };
                     }).ToList();
 
@@ -563,12 +585,17 @@ namespace Informes.API.Controllers
                             .Select(p =>
                             {
                                 var (concepto, orden) = DesgloseBarberoDTO.Clasificar(p.sede, u.sedeNavigation.Nombre, p.fidelidad, p.descuento, p.tipoDescuento);
-                                return (concepto, orden, p.numero, p.valorBarbero);
+                                // El incremento de temporada va en su propia línea
+                                return (concepto, orden, p.numero, p.valorBarbero - p.incremento);
                             })
                             .ToList();
 
+                        // Incremento de temporada: 1 por cita
+                        foreach (var p in pagas.Where(p => p.incremento > 0))
+                            cortes.Add((incremento.Nombre, 3, 1, p.incremento));
+
                         if (ingresoMes.Any())
-                            cortes.Add(("Otros ingresos", 3, ingresoMes.Sum(i => i.numero), ingresoMes.Sum(i => i.valorBarbero ?? 0)));
+                            cortes.Add(("Otros ingresos", 4, ingresoMes.Sum(i => i.numero), ingresoMes.Sum(i => i.valorBarbero ?? 0)));
 
                         if (cortes.Any() && u.id != 3 && u.id != 4) // Empresa 2: los usuarios 3 y 4 no van en el desglose
                             desgloses.Add(DesgloseBarberoDTO.Armar(u.nombre, cortes));
@@ -747,6 +774,10 @@ namespace Informes.API.Controllers
                 decimal porcentajeCumple = informeService.GetDecimal(ContextBD.Parametros.FirstOrDefault(p => p.tipo == "PorcentajeDescuentoCumpleanos"));
                 decimal porcentajeDiaSemana = informeService.GetDecimal(ContextBD.Parametros.FirstOrDefault(p => p.tipo == "PorcentajeDiaSemana"));
 
+                // Incremento de temporada (parámetros IncrementoBarbero*)
+                var incremento = informeService.GetIncrementoBarbero(ContextBD);
+                var citasConIncremento = new HashSet<int>();
+
                 foreach (Usuario u in usuarios)
                 {
                     var info = (from c in ContextBD.Citas
@@ -770,7 +801,8 @@ namespace Informes.API.Controllers
                                     sedeCita = c.sede,
                                     fidelidad = c.fidelidad ?? false,
                                     descuento = c.descuento ?? false,
-                                    tipoDescuento = c.tipoDescuento
+                                    tipoDescuento = c.tipoDescuento,
+                                    comboPromo = c.comboPromo ?? false
                                 })
                                .ToList();
 
@@ -833,6 +865,23 @@ namespace Informes.API.Controllers
                             tipo = item.pagoCita == true ? "Obsequio" : "Descanso";
                         }
 
+                        // Incremento de temporada: se le pasa al barbero de la cuota, una vez por cita
+                        // y al final de todos los cálculos (bono y descuentos incluidos)
+                        decimal incrementoCita = 0;
+
+                        if (!citasConIncremento.Contains(item.idCita))
+                        {
+                            incrementoCita = informeService.GetIncrementoCita(incremento, u.id, item.fechaIni,
+                                sedeCorte?.id ?? u.sede, tipo == "Normal", item.comboPromo);
+
+                            if (incrementoCita > 0)
+                            {
+                                citasConIncremento.Add(item.idCita);
+                                valorBarberia -= incrementoCita;
+                                valorBarbero += incrementoCita;
+                            }
+                        }
+
                         var liquidacion = new LiquidacionCitum
                         {
                             cita = item.idCita,
@@ -845,7 +894,8 @@ namespace Informes.API.Controllers
                             numero = item.servicio.Equals("Corte VIP") ? 2 : 1,
                             sede = nombreSedeCita,
                             fechaCreacion = dto.fechaCreacion,
-                            usuarioCreacion = dto.usuarioCreacion
+                            usuarioCreacion = dto.usuarioCreacion,
+                            incremento = incrementoCita > 0 ? incrementoCita : null
                         };
 
                         ContextBD.LiquidacionCita.Add(liquidacion);
@@ -1002,6 +1052,9 @@ namespace Informes.API.Controllers
 
                 var desgloses = new List<DesgloseBarberoDTO>();
 
+                // Texto de la línea del incremento de temporada (el valor sale de lo guardado en LiquidacionCita)
+                string nombreIncremento = informeService.GetIncrementoBarbero(ContextBD).Nombre;
+
                 foreach (Usuario u in usuarios)
                 {
                     var info = (from c in ContextBD.Citas
@@ -1019,7 +1072,8 @@ namespace Informes.API.Controllers
                                     sede = l.sede,
                                     fidelidad = c.fidelidad ?? false,
                                     descuento = c.descuento ?? false,
-                                    tipoDescuento = c.tipoDescuento
+                                    tipoDescuento = c.tipoDescuento,
+                                    incremento = l.incremento ?? 0
                                 }).ToList();
 
                     var pagas = info.Where(i => i.tipo == "Normal").ToList();
@@ -1051,12 +1105,17 @@ namespace Informes.API.Controllers
                             .Select(p =>
                             {
                                 var (concepto, orden) = DesgloseBarberoDTO.Clasificar(p.sede, u.sedeNavigation.Nombre, p.fidelidad, p.descuento, p.tipoDescuento);
-                                return (concepto, orden, cantidad: p.numero ?? 0, valor: p.valorBarbero ?? 0);
+                                // El incremento de temporada (guardado al liquidar) va en su propia línea
+                                return (concepto, orden, cantidad: p.numero ?? 0, valor: (p.valorBarbero ?? 0) - p.incremento);
                             })
                             .ToList();
 
+                        // Incremento de temporada: 1 por cita
+                        foreach (var p in pagas.Where(p => p.incremento > 0))
+                            cortes.Add((nombreIncremento, 3, 1, p.incremento));
+
                         if (ingresoMes.Any())
-                            cortes.Add(("Otros ingresos", 3, totalServiciosIngresoMes, totalBarberoIngresoMes));
+                            cortes.Add(("Otros ingresos", 4, totalServiciosIngresoMes, totalBarberoIngresoMes));
 
                         if (cortes.Any() && u.id != 3 && u.id != 4) // Empresa 2: los usuarios 3 y 4 no van en el desglose
                             desgloses.Add(DesgloseBarberoDTO.Armar(u.nombre, cortes));

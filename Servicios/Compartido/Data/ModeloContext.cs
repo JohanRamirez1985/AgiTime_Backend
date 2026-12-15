@@ -366,6 +366,8 @@ namespace Compartido.Data
 
                 entity.Property(e => e.valorServicio).HasColumnType("decimal(18, 0)");
 
+                entity.Property(e => e.incremento).HasColumnType("decimal(18, 0)");
+
                 entity.HasOne(d => d.citaNavigation)
                     .WithMany(p => p.LiquidacionCita)
                     .HasForeignKey(d => d.cita)
