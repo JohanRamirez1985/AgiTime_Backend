@@ -532,11 +532,59 @@ namespace Agendamiento.API.Controllers
 
                         fidelidadMensaje = agendaService.ObtenerMensajeFidelidad(idCliente, new[] { nuevo.id }, empresa, ContextBD);
 
+                        // =====================================================
+                        // 10. INFORMACIÓN DE LA CITA PARA EL FRONT
+                        // El back asignó hora y barbero, por eso se devuelve la cita completa.
+                        // =====================================================
+
+                        var idsServicios = (dto.servicios ?? new List<CitaServiciosDTO>()).Select(s => s.Servicio).ToList();
+
+                        var serviciosBase = ContextBD.Servicios
+                            .Where(s => idsServicios.Contains(s.id))
+                            .Select(s => new ServicioValorCitaDTO
+                            {
+                                Id = s.id,
+                                Nombre = s.nombre,
+                                Valor = s.valor ?? 0
+                            })
+                            .ToList()
+                            .OrderBy(s => idsServicios.IndexOf(s.Id))
+                            .ToList();
+
+                        var sedeRecurso = ContextBD.Usuarios
+                            .Where(u => u.id == nuevo.recurso)
+                            .Select(u => new { u.sede, NombreSede = u.sedeNavigation.Nombre })
+                            .FirstOrDefault();
+
+                        var infoCita = new
+                        {
+                            id = nuevo.id,
+                            fechaInicio = nuevo.fechaInicio,
+                            fechaFin = nuevo.fechaFin,
+                            hora = nuevo.hora,
+                            recurso = nuevo.recurso,
+                            nombreRecurso = infoRecurso?.Nombre,
+                            sede = sedeRecurso?.sede,
+                            nombreSede = sedeRecurso?.NombreSede ?? infoRecurso?.NombreSede,
+                            cliente = nuevo.cliente,
+                            nombreCliente = string.IsNullOrWhiteSpace(nuevo.alias)
+                                ? (string.IsNullOrWhiteSpace(nombreCliente) ? null : nombreCliente)
+                                : string.IsNullOrWhiteSpace(nombreCliente) ? nuevo.alias.Trim() : $"{nombreCliente} ({nuevo.alias.Trim()})",
+                            telefonoCliente = string.IsNullOrWhiteSpace(telefonoCliente) ? null : telefonoCliente,
+                            valor = nuevo.valor,
+                            recargo = nuevo.recargo,
+                            bebida = nuevo.bebida,
+                            estado = nuevo.estado,
+                            // Igual que consultarCitasRecurso: el recargo va sumado al primer servicio
+                            servicios = ServicioValorCitaDTO.Repartir(serviciosBase, false, nuevo.valor ?? 0, nuevo.recargo ?? 0)
+                        };
+
                         return Ok(new
                         {
                             mensaje = "Cita registrada exitosamente",
                             exito = true,
-                            fidelidadMensaje = fidelidadMensaje
+                            fidelidadMensaje = fidelidadMensaje,
+                            cita = infoCita
                         });
                     }
                     else
