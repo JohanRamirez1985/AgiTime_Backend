@@ -757,6 +757,18 @@ namespace Agendamiento.API.Controllers
                             // Recargo por fecha especial (24 y 31 de diciembre, por parámetro). Se suma después del descuento,
                             // así el recargo nunca se descuenta. Uno por cita y es del barbero
                             decimal recargoFecha = agendaService.GetRecargoFechaEspecial(ContextBD, dto.FechaIni, dto.recurso);
+
+                            // Sede del servicio: solo empresa 2, cuando el barbero crea la cita en una sede distinta a la suya.
+                            // Si agenda el cliente, o es la sede del barbero, queda null
+                            int? sedeOtra = null;
+
+                            if (empresa.id == 2 && dto.UsuarioCreacion == "Usuario" && dto.sede > 0)
+                            {
+                                int? sedeBarbero = ContextBD.Usuarios.Where(u => u.id == dto.recurso).Select(u => u.sede).FirstOrDefault();
+
+                                if (sedeBarbero != dto.sede)
+                                    sedeOtra = dto.sede;
+                            }
                             valorFinal += recargoFecha;
 
                             var nuevo = new Cita
@@ -778,8 +790,9 @@ namespace Agendamiento.API.Controllers
                                 descuento = descuento,
                                 tipoDescuento = tipoDescuento,
                                 recargo = recargoFecha > 0 ? recargoFecha : null,
-                                // Sede donde se realiza el servicio (barbero prestado en otra sede). Solo empresa 2
-                                sede = empresa.id == 2 && dto.sede > 0 ? dto.sede : null
+                                // Sede donde se realiza el servicio (barbero prestado en otra sede). Solo empresa 2,
+                                // solo cuando la crea el barbero y la sede es distinta a la suya
+                                sede = sedeOtra
                             };
 
                             ContextBD.Citas.Add(nuevo);
