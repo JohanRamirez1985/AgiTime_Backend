@@ -102,6 +102,12 @@ namespace Agendamiento.API.Controllers
                     decimal porcentajeCumple = agendaService.GetDecimal(ContextBD.Parametros.FirstOrDefault(p => p.tipo == "PorcentajeDescuentoCumpleanos"));
                     decimal porcentajeDiaSemana = agendaService.GetDecimal(ContextBD.Parametros.FirstOrDefault(p => p.tipo == "PorcentajeDiaSemana"));
 
+                    // Bono: cuando el barbero crea la cita con bono, el back descuenta el valor del bono (parámetro Valor_Bono).
+                    // Estas citas quedan en Asistio y no pasan por asistioCita, por eso se calcula aquí.
+                    decimal valorBonoDescontar = dto.UsuarioCreacion == "Usuario" && dto.Bono
+                        ? agendaService.GetDecimal(ContextBD.Parametros.FirstOrDefault(p => p.tipo == "Valor_Bono" && p.estado))
+                        : 0m;
+
                     if (dto.seleccionoCualquiera)
                     {
                         // =====================================================
@@ -408,7 +414,10 @@ namespace Agendamiento.API.Controllers
                                 ? idCliente
                                 : null,
 
-                            valor = recargoCualquiera > 0 ? (dto.Valor ?? 0) + recargoCualquiera : dto.Valor,
+                            // Bono (si lo crea el barbero) y luego el recargo, que nunca se descuenta
+                            valor = recargoCualquiera > 0 || valorBonoDescontar > 0
+                                ? Math.Max((dto.Valor ?? 0) - valorBonoDescontar, 0) + recargoCualquiera
+                                : dto.Valor,
                             recargo = recargoCualquiera > 0 ? recargoCualquiera : null,
 
                             estado = dto.UsuarioCreacion == "Usuario"
@@ -769,6 +778,10 @@ namespace Agendamiento.API.Controllers
                                 if (sedeBarbero != dto.sede)
                                     sedeOtra = dto.sede;
                             }
+                            // Bono: si el barbero crea la cita con bono se descuenta el valor del bono
+                            if (valorBonoDescontar > 0)
+                                valorFinal = Math.Max(valorFinal - valorBonoDescontar, 0);
+
                             valorFinal += recargoFecha;
 
                             var nuevo = new Cita
