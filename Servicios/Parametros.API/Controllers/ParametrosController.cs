@@ -385,7 +385,8 @@ namespace Parametros.API.Controllers
 
                 using var ContextBD = ContextFact.Create(connectionString);
 
-                var lista = ContextBD.Agenda.Where(e => e.estado == true).OrderBy(o => o.id).ToList();
+                // Ordenado por la hora (valor) para que los horarios salgan en orden aunque se inserten después
+                var lista = ContextBD.Agenda.Where(e => e.estado == true).OrderBy(o => o.valor).ThenBy(o => o.id).ToList();
 
                 if (lista == null || lista.Count == 0)
                 {
